@@ -22,6 +22,7 @@
     "app:up": "docker compose up -d --wait --wait-timeout 300",
     "app:down": "docker compose down",
     "app:logs": "docker compose logs -f",
-    "test:local": "BASE_URL=http://localhost:3003 playwright test"
+    "test:public": "BASE_URL=https://automationintesting.online playwright test --project=ui",
+    "test:api": "playwright test --project=api"
   }
 }

@@ -29,7 +29,9 @@ Focus areas:
 - Demo admin account, published in the RBP README: `admin` / `password`. The only login used.
 
 **Decision: local Docker copy is the main target** (Mac and CI): stable data, free to create and
-delete, load tests allowed. The public site gets only a small smoke run and the k6 smoke test.
+delete, load tests allowed. Since Step 3 it is also the DEFAULT `baseURL` (`src/config.js`):
+tests log in as admin and change data, which doesn't belong on the shared public site. The public
+site gets only the read-only UI tests (`npm run test:public`) and the k6 smoke test.
 
 ## Tech stack (decided, versions checked online 16 Dec 2026)
 
@@ -79,14 +81,35 @@ Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branc
   Checked: demo login `POST /api/auth/login` → 200 + `token` cookie; local rooms 101, 102, 103;
   both UI tests pass locally. Make-it-fail: `rbp-room` stopped → rooms test fails ("element(s)
   not found"), name test still passes; app stopped → `ERR_CONNECTION_REFUSED`.
+- Step 3 done (16 Dec 2026): `src/config.js` (`baseURL` = `BASE_URL` env or LOCAL `http://localhost:3003`;
+  `adminCredentials` from `RBP_ADMIN_USERNAME`/`RBP_ADMIN_PASSWORD`, default demo account).
+  Config split into projects `api` (`tests/api`, no browser) and `ui` (`tests/ui`, Desktop Chrome).
+  `src/api/auth-client.js`: `AuthClient` (login, validate, logout, `loginForToken`) + `tokenFrom(response)`
+  (token from Set-Cookie). `src/fixtures.js`: `test`/`expect` extended with `authClient` (on the
+  anonymous `request`), `adminToken` (logs in through its OWN request context, logs out after the
+  test), `adminRequest` (new context with `Cookie: token=...` header). Typed via
+  `@type {Fixtures<ApiFixtures, {}, BuiltInTestFixtures, BuiltInWorkerFixtures>}`, so typos in
+  fixtures are type errors. Scripts: `test` (all, local), `test:api`, `test:public`
+  (`BASE_URL`=public, `--project=ui`); `test:local` removed (local is the default now).
+  `tests/api/auth.spec.js` (14): login 200 + 16-char token cookie `Path=/` + empty body; 403 + no
+  cookie for wrong password / unknown user / upper-case username / `{}` (data-driven loop); non-JSON
+  400; GET 405; validate fresh 200 / unknown 403; logout 200 → validate 403 → logout again 404;
+  booking list 403 anonymous / 200 admin; `DELETE /api/room/999999` 403 anonymous and with invalid
+  token, 404 with admin (past auth, nothing deleted); logged-out token → 403; known issue
+  `GET /api/message/1` without token pinned with `test.fail()`.
+  Make-it-fail: 401 instead of 403 → 4 fail; first logout skipped → 1 fails (validate 200);
+  message test expecting today's 200 → "Expected to fail, but passed"; `adminRequest.gett` →
+  TS2551. Real trap hit while writing: see Gotchas (request context keeps cookies).
 
-Code layout: `tests/ui/` browser tests (more folders come with the API and BDD steps).
+Code layout: `src/` framework code (config, fixtures, API clients in `src/api/`), `tests/api/`
+API tests, `tests/ui/` browser tests.
 
-## NEXT STEP: Step 3 — API client + auth
+## NEXT STEP: Step 4 — Rooms CRUD
 
-Playwright `request` fixture against `/api/*`, demo admin login (`POST /api/auth/login`,
-`token` cookie), a reusable logged-in API context, 401/403 checks; show the curl equivalent.
-Run against the local copy (`npm run app:up` first).
+Install @faker-js/faker; `RoomClient` in `src/api/`; room data builder with faker (valid defaults,
+override per test); create/read/update/delete through `adminRequest`; cleanup of created rooms
+even when a test fails (fixture teardown); explore validation rules of `POST /api/room` first
+(it validates the body BEFORE checking the token: empty body without token → 400, not 403).
 
 ## Roadmap
 
@@ -95,7 +118,7 @@ Run against the local copy (`npm run app:up` first).
 | 0 | Project setup (git, CLAUDE files, package.json) — **done** |
 | 1 | Playwright + first UI test, `@ts-check` + typecheck script — **done** |
 | 2 | Local Docker copy (`compose.yaml`), `BASE_URL` switches local/public — **done** |
-| 3 | API client + auth (request fixture, demo admin login, 401/403) |
+| 3 | API client + auth (request fixture, demo admin login, 401/403) — **done** |
 | 4 | Rooms CRUD API tests, faker data builders, cleanup |
 | 5 | Bookings CRUD + negative tests |
 | 6 | JSON schema validation with ajv, custom `toMatchSchema` matcher |
@@ -134,8 +157,19 @@ Run against the local copy (`npm run app:up` first).
   `npm run app:up` (waits for health), never test right after a plain `docker compose up -d`.
 - `docker compose down` deletes the containers, so the app's data is reset to the
   3 default rooms on the next start.
-- The expense tracker's `expense-db` container (port 5432) may be running too; no port clash
-  (RBP publishes only 3003).
+- **A Playwright request context keeps cookies** (like a browser). Logging in through the
+  `request` fixture puts the token in its cookie jar, and every later "anonymous" call in that
+  test sends it. Log in through a separate context (`adminToken` fixture does).
+- Auth API facts (from the source + probing, Dec 2026): login has no response body, token only in
+  `Set-Cookie: token=<16 chars>; Path=/`; wrong credentials 403 (never 401); validate/logout take
+  `{"token": "..."}`. Services read the `token` cookie and ask auth to validate it.
+- URLs must not end with `/`: the website answers `/api/booking/` with 308 → `/api/booking`.
+- Auth inconsistencies: `GET /api/booking` anonymous 403, but `GET /api/report` anonymous 400
+  (missing required cookie); `GET /api/message`, `/api/message/{id}`, `/api/message/count`,
+  `/api/booking/summary?roomid=` need no token. `GET /api/message/{id}` exposing message details
+  is pinned as a known issue (`test.fail()`).
+- Each service resets its in-memory H2 DB on a timer only if env `dbRefresh` (minutes) is set;
+  our compose doesn't set it, so local data only resets on `app:down` + `app:up`.
 
 ## Useful commands
 
@@ -143,12 +177,13 @@ Run against the local copy (`npm run app:up` first).
 node -v                      # expect v26.x
 npm ci                       # install exact versions from package-lock.json
 npx playwright install chromium
-npm test                     # all tests, headless
+npm test                     # all tests (api + ui) against the local copy
+npm run test:api             # API tests only
+npm run test:public          # UI tests against the public demo
 npm run test:ui              # Playwright UI mode
 npm run report               # open last HTML report
 npm run typecheck            # tsc over all .js files
 npm run app:up               # local RBP in Docker, waits until healthy
-npm run test:local           # tests against http://localhost:3003
 npm run app:logs             # follow logs
 npm run app:down             # stop + remove (data reset)
 gh auth status               # must be hetal306 before pushing

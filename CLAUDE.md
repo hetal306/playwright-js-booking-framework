@@ -41,6 +41,7 @@ delete, load tests allowed. The public site gets only a small smoke run and the 
 | BDD | playwright-bdd 9.2.1 (feature files → generated Playwright tests in `.features-gen/`) |
 | Schema validation | ajv 8.20.0 + ajv-formats 3.0.1 |
 | Test data | @faker-js/faker 10.6.0 |
+| Type checking | typescript 7.0.2 (`tsc -p jsconfig.json`, checks JS only, emits nothing) + @types/node 26 |
 | Load tests | k6 v2.4.0 (Homebrew locally, official action/image in CI) |
 | App under test locally | Docker Compose with the RBP images |
 | CI | GitHub Actions |
@@ -51,21 +52,34 @@ parallel runs, traces and the HTML report work without extra glue.
 
 ## Current state
 
-Step 0 done (16 Dec 2026): git repo (branch `main`, identity set for this repo only),
-`.gitignore`, `.nvmrc`, `package.json` (ES modules, no dependencies yet), MIT `LICENSE`,
-`CLAUDE.md`, git-ignored `CLAUDE.local.md`, first `README.md`. Not on GitHub yet.
+Not on GitHub yet.
 
-## NEXT STEP: Step 1 — Playwright + first UI test
+- Step 0 done (16 Dec 2026): git repo (branch `main`, identity set for this repo only),
+  `.gitignore`, `.nvmrc`, `package.json` (ES modules), MIT `LICENSE`, `CLAUDE.md`,
+  git-ignored `CLAUDE.local.md`, first `README.md`.
+- Step 1 done (16 Dec 2026): devDependencies @playwright/test, typescript, @types/node; Chromium
+  installed. `playwright.config.js`: `testDir ./tests`, `baseURL` = `BASE_URL` env or the public
+  site, reporters list + html (never auto-open), trace `retain-on-failure`, screenshot on failure,
+  CI: 1 retry + `forbidOnly`; one project `chromium`. `jsconfig.json`: `checkJs`, `strict`,
+  `nodenext`, `noEmit`. npm scripts: `test`, `test:ui`, `report`, `typecheck`.
+  `tests/ui/home.spec.js` (2 tests): title + h1; every `.room-card` has a type heading,
+  `£N per night` and a `Book now` link to `/reservation/<id>?...`; no exact room count.
+  Make-it-fail: other h1 text → 1 fails; `€` instead of `£` → 1 fails; `page.goto(123)` →
+  typecheck error TS2345.
 
-Install @playwright/test and Chromium, `playwright.config.js`, a first test "home page lists rooms"
-against the public site, `jsconfig.json` with `checkJs`, `npm run typecheck`, UI mode.
+Code layout: `tests/ui/` browser tests (more folders come with the API and BDD steps).
+
+## NEXT STEP: Step 2 — Local Docker copy
+
+`compose.yaml` with the prebuilt RBP images (check how the assets/website service reaches the
+other services first), run the same UI tests with `BASE_URL` pointing at the local copy.
 
 ## Roadmap
 
 | # | Step |
 | --- | --- |
 | 0 | Project setup (git, CLAUDE files, package.json) — **done** |
-| 1 | Playwright + first UI test, `@ts-check` + typecheck script |
+| 1 | Playwright + first UI test, `@ts-check` + typecheck script — **done** |
 | 2 | Local Docker copy (`compose.yaml`), `BASE_URL` switches local/public |
 | 3 | API client + auth (request fixture, demo admin login, 401/403) |
 | 4 | Rooms CRUD API tests, faker data builders, cleanup |
@@ -98,10 +112,19 @@ against the public site, `jsconfig.json` with `checkJs`, `npm run typecheck`, UI
 - **Shared Mac, two GitHub accounts**: run `gh auth status` before any push; it must show
   `hetal306` as the active account (`gh auth switch` if not).
 - The public site's data changes under you (other users): never assert exact room/booking counts there.
+- Home page room cards (`#rooms .room-card`) show the room **type** ("Single") as heading, not
+  the `roomName` from the API ("101"). Every card image has alt text "Single Room" (site bug).
+- Prices on the website are in £ (`£100 per night`); the API returns a plain number (`roomPrice`).
 
 ## Useful commands
 
 ```bash
 node -v                      # expect v26.x
+npm ci                       # install exact versions from package-lock.json
+npx playwright install chromium
+npm test                     # all tests, headless
+npm run test:ui              # Playwright UI mode
+npm run report               # open last HTML report
+npm run typecheck            # tsc over all .js files
 gh auth status               # must be hetal306 before pushing
 ```

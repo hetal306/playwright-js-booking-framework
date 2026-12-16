@@ -18,6 +18,10 @@ export default defineConfig({
     {
       name: 'api',
       testDir: './tests/api',
+      // The room service creates a room in two steps (INSERT, then SELECT LAST_INSERT_ID()) on one
+      // shared DB connection: two rooms created at the same time can both get the newer room back.
+      // One worker keeps API tests from creating rooms in parallel (README, "Findings").
+      workers: 1,
     },
     {
       name: 'ui',

@@ -2,9 +2,9 @@
 import { test, expect } from '../../src/fixtures.js';
 import { tokenFrom } from '../../src/api/auth-client.js';
 import { adminCredentials } from '../../src/config.js';
+import { NO_SUCH_ROOM_ID } from '../../src/data/rooms.js';
 
 const NOT_A_TOKEN = 'notavalidtoken00';
-const NO_SUCH_ROOM_ID = 999999;
 
 test.describe('POST /api/auth/login', () => {
   test('demo admin gets a token cookie and an empty body', async ({ authClient }) => {

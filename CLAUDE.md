@@ -42,7 +42,7 @@ site gets only the read-only UI tests (`npm run test:public`) and the k6 smoke t
 | Test runner | @playwright/test 1.66.0 |
 | BDD | playwright-bdd 9.2.1 (feature files → generated Playwright tests in `.features-gen/`) |
 | Schema validation | ajv 8.20.0 + ajv-formats 3.0.1 |
-| Test data | @faker-js/faker 10.6.0 |
+| Test data | @faker-js/faker 10.6.0 (installed Step 4) |
 | Type checking | typescript 7.0.2 (`tsc -p jsconfig.json`, checks JS only, emits nothing) + @types/node 26 |
 | Load tests | k6 v2.4.0 (Homebrew locally, official action/image in CI) |
 | App under test locally | Docker Compose with the RBP images |
@@ -101,15 +101,33 @@ Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branc
   message test expecting today's 200 → "Expected to fail, but passed"; `adminRequest.gett` →
   TS2551. Real trap hit while writing: see Gotchas (request context keeps cookies).
 
-Code layout: `src/` framework code (config, fixtures, API clients in `src/api/`), `tests/api/`
-API tests, `tests/ui/` browser tests.
+- Step 4 done (16 Dec 2026): @faker-js/faker 10.6.0. `src/data/rooms.js`: `ROOM_TYPES`,
+  `ROOM_FEATURES` (the 6 of the admin form), `ROOM_PRICE` {1, 999}, `NO_SUCH_ROOM_ID` 999999,
+  `TEST_ROOM_PREFIX` "QA-", typedefs `RoomData`/`Room`, `uniqueRoomName()`, `buildRoom(overrides)`.
+  `src/api/room-client.js`: `RoomClient` (list, get, create, update, delete, `listRooms()`).
+  Fixtures added: `roomClient` (anonymous), `adminRoomClient`, `createdRoomIds` (array; teardown
+  deletes each id, 202/404 OK, else console.warn), `createRoom(overrides)` (expects 201, pushes id).
+  `tests/api/rooms.spec.js` (23): create = request + new id; read by id + in public list; update
+  all fields (202) + read back; delete 202 → not in list → 404; 5 types; prices 1 and 999;
+  8 invalid inputs → 400 + `fieldErrors` message + not in list (matched by the random description);
+  no token → create/update 403, nothing changed; unknown id update/delete 404; known issues
+  (`test.fail()`): GET unknown room 500, duplicate room name accepted.
+  **`api` project has `workers: 1`** because of the room race condition (Gotchas).
+  Make-it-fail: test fails after `createRoom` → room still deleted (3 runs); cleanup loop off →
+  14 `QA-` rooms left; `ROOM_PRICE.max` 1000 → boundary test 400; wrong message → array diff;
+  `createRoom({ type: "Penthouse" })` → TS2322 (RoomType union).
+  Suite: 39 tests (37 api on 1 worker + 2 ui), ~5 s, 3 green runs in a row, no leftovers.
 
-## NEXT STEP: Step 4 — Rooms CRUD
+Code layout: `src/` framework code (config, fixtures, API clients in `src/api/`, test data in
+`src/data/`), `tests/api/` API tests, `tests/ui/` browser tests.
 
-Install @faker-js/faker; `RoomClient` in `src/api/`; room data builder with faker (valid defaults,
-override per test); create/read/update/delete through `adminRequest`; cleanup of created rooms
-even when a test fails (fixture teardown); explore validation rules of `POST /api/room` first
-(it validates the body BEFORE checking the token: empty body without token → 400, not 403).
+## NEXT STEP: Step 5 — Bookings CRUD + negative tests
+
+Explore the booking service first (source + curl): fields (`roomid`, `firstname`, `lastname`,
+`depositpaid`, `bookingdates.checkin/checkout` as yyyy-MM-dd, email/phone?), validation, overlapping
+dates, who may read/change (guest booking without token vs admin). `BookingClient`,
+`buildBooking()` with faker (future dates, unique per test room), cleanup fixture like rooms.
+Each booking test creates its own room (`createRoom`) so dates never clash with other tests.
 
 ## Roadmap
 
@@ -119,7 +137,7 @@ even when a test fails (fixture teardown); explore validation rules of `POST /ap
 | 1 | Playwright + first UI test, `@ts-check` + typecheck script — **done** |
 | 2 | Local Docker copy (`compose.yaml`), `BASE_URL` switches local/public — **done** |
 | 3 | API client + auth (request fixture, demo admin login, 401/403) — **done** |
-| 4 | Rooms CRUD API tests, faker data builders, cleanup |
+| 4 | Rooms CRUD API tests, faker data builders, cleanup — **done** |
 | 5 | Bookings CRUD + negative tests |
 | 6 | JSON schema validation with ajv, custom `toMatchSchema` matcher |
 | 7 | BDD setup with playwright-bdd, first feature "Guest books a room", page objects |
@@ -168,6 +186,19 @@ even when a test fails (fixture teardown); explore validation rules of `POST /ap
   (missing required cookie); `GET /api/message`, `/api/message/{id}`, `/api/message/count`,
   `/api/booking/summary?roomid=` need no token. `GET /api/message/{id}` exposing message details
   is pinned as a known issue (`test.fail()`).
+- **Room race condition** (RoomDB.create, Dec 2026): all requests share ONE JDBC connection;
+  create = INSERT, then `SELECT LAST_INSERT_ID()`. Two creates at the same time can both read the
+  newer id → one caller gets the other's room (wrong id, name, type, price). Seen as random wrong
+  types/prices and cleanup deleting the wrong room (leftover `QA-` rooms). Bursts of 10 parallel
+  creates: wrong room in 3 of 5 bursts, none once the JVM was warm; bursts of 5: none. So NOT
+  pinned with `test.fail()` (would be flaky); API project runs on 1 worker; measure it in k6.
+  Keep in mind for Step 9: UI tests that create rooms through the API run in the `ui` project,
+  in parallel with the `api` worker.
+- Room API facts: create 201 + room, update 202 + room, delete 202 (no body), unknown id on
+  update/delete 404 but on GET **500** (`query()` reads a row that isn't there). Validation runs
+  BEFORE the token check (invalid body without token → 400). Error body: `error`, `errorCode`,
+  `errorMessage` (Java internals), `fieldErrors` (readable messages, assert on these). Missing
+  `features` → `[null]`. `roomPrice` as string "100" is accepted (Jackson coercion).
 - Each service resets its in-memory H2 DB on a timer only if env `dbRefresh` (minutes) is set;
   our compose doesn't set it, so local data only resets on `app:down` + `app:up`.
 

@@ -1,0 +1,12 @@
+{
+  "name": "playwright-js-booking-framework",
+  "version": "0.1.0",
+  "description": "Playwright + JavaScript test automation for the Restful Booker Platform: BDD, API, API+UI flows and k6 load tests",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "author": "Hetal Thakkar",
+  "license": "MIT"
+}

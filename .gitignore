@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+
+# playwright-bdd generates test files from the .feature files
+.features-gen/
+
+# k6 output
+k6/results/
+
+# Secrets and local settings
+.env
+*.env
+CLAUDE.local.md
+
+# IDE and OS
+.idea/
+*.iml
+.vscode/
+.DS_Store

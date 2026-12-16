@@ -1,0 +1,65 @@
+# Local copy of the Restful Booker Platform, from the images its author publishes.
+# Service names must stay rbp-*: the images call each other by these host names
+# (e.g. ROOM_API=http://rbp-room:3001 in the website image).
+# Only the website is published: it forwards /api/* to the services, like the public site.
+# Start with `docker compose up -d --wait`: it returns once every health check passes.
+name: restful-booker
+
+x-rbp-service: &rbp-service
+  # The images exist for amd64 only; on Apple Silicon Docker emulates them,
+  # and the Java services then need about 90 s to start.
+  platform: linux/amd64
+  restart: on-failure
+
+x-healthcheck: &healthcheck
+  interval: 5s
+  timeout: 5s
+  retries: 3
+  start_period: 240s
+  start_interval: 3s
+
+services:
+  rbp-auth:
+    <<: *rbp-service
+    image: mwinteringham/restfulbookerplatform_auth:latest
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:3004/auth/actuator/health"]
+  rbp-booking:
+    <<: *rbp-service
+    image: mwinteringham/restfulbookerplatform_booking:latest
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/booking/actuator/health"]
+  rbp-room:
+    <<: *rbp-service
+    image: mwinteringham/restfulbookerplatform_room:latest
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:3001/room/actuator/health"]
+  rbp-branding:
+    <<: *rbp-service
+    image: mwinteringham/restfulbookerplatform_branding:latest
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:3002/branding/actuator/health"]
+  rbp-report:
+    <<: *rbp-service
+    image: mwinteringham/restfulbookerplatform_report:latest
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:3005/report/actuator/health"]
+  rbp-message:
+    <<: *rbp-service
+    image: mwinteringham/restfulbookerplatform_message:latest
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://localhost:3006/message/actuator/health"]
+  rbp-assets:
+    <<: *rbp-service
+    image: mwinteringham/restfulbookerplatform_assets:latest
+    ports:
+      - "3003:3003"
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3003/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]

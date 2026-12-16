@@ -52,7 +52,8 @@ parallel runs, traces and the HTML report work without extra glue.
 
 ## Current state
 
-Not on GitHub yet.
+Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branch `main`, pushed
+16 Dec 2026). No CI yet (Step 10).
 
 - Step 0 done (16 Dec 2026): git repo (branch `main`, identity set for this repo only),
   `.gitignore`, `.nvmrc`, `package.json` (ES modules), MIT `LICENSE`, `CLAUDE.md`,
@@ -66,13 +67,26 @@ Not on GitHub yet.
   `£N per night` and a `Book now` link to `/reservation/<id>?...`; no exact room count.
   Make-it-fail: other h1 text → 1 fails; `€` instead of `£` → 1 fails; `page.goto(123)` →
   typecheck error TS2345.
+- Step 2 done (16 Dec 2026): `compose.yaml` (project name `restful-booker`), 7 services from the
+  `:latest` images (same version as the public site), `platform: linux/amd64`. Service names
+  `rbp-*` are required: the images reach each other by these host names (website image has
+  `BOOKING_API=http://rbp-booking:3000` etc., Java images `authDomain=rbp-auth` etc.). Only
+  `rbp-assets` (website, Next.js) is published, on 3003; it forwards `/api/*` to the services,
+  same URLs as the public site. Health checks: Java services `wget` on
+  `http://localhost:<port>/<service>/actuator/health` (context path = service name), website via
+  `node` fetch of `/`; `start_period` 240 s. npm scripts `app:up` (`up -d --wait`, timeout 300 s),
+  `app:down`, `app:logs`, `test:local` (`BASE_URL=http://localhost:3003`).
+  Checked: demo login `POST /api/auth/login` → 200 + `token` cookie; local rooms 101, 102, 103;
+  both UI tests pass locally. Make-it-fail: `rbp-room` stopped → rooms test fails ("element(s)
+  not found"), name test still passes; app stopped → `ERR_CONNECTION_REFUSED`.
 
 Code layout: `tests/ui/` browser tests (more folders come with the API and BDD steps).
 
-## NEXT STEP: Step 2 — Local Docker copy
+## NEXT STEP: Step 3 — API client + auth
 
-`compose.yaml` with the prebuilt RBP images (check how the assets/website service reaches the
-other services first), run the same UI tests with `BASE_URL` pointing at the local copy.
+Playwright `request` fixture against `/api/*`, demo admin login (`POST /api/auth/login`,
+`token` cookie), a reusable logged-in API context, 401/403 checks; show the curl equivalent.
+Run against the local copy (`npm run app:up` first).
 
 ## Roadmap
 
@@ -80,7 +94,7 @@ other services first), run the same UI tests with `BASE_URL` pointing at the loc
 | --- | --- |
 | 0 | Project setup (git, CLAUDE files, package.json) — **done** |
 | 1 | Playwright + first UI test, `@ts-check` + typecheck script — **done** |
-| 2 | Local Docker copy (`compose.yaml`), `BASE_URL` switches local/public |
+| 2 | Local Docker copy (`compose.yaml`), `BASE_URL` switches local/public — **done** |
 | 3 | API client + auth (request fixture, demo admin login, 401/403) |
 | 4 | Rooms CRUD API tests, faker data builders, cleanup |
 | 5 | Bookings CRUD + negative tests |
@@ -115,6 +129,13 @@ other services first), run the same UI tests with `BASE_URL` pointing at the loc
 - Home page room cards (`#rooms .room-card`) show the room **type** ("Single") as heading, not
   the `roomName` from the API ("101"). Every card image has alt text "Single Room" (site bug).
 - Prices on the website are in £ (`£100 per night`); the API returns a plain number (`roomPrice`).
+- RBP images are amd64 only: on Apple Silicon the Java services take ~90 s to start (whole app
+  ~1 min 45 s). Until then the website answers `/api/*` with 502. Always start with
+  `npm run app:up` (waits for health), never test right after a plain `docker compose up -d`.
+- `docker compose down` deletes the containers, so the app's data is reset to the
+  3 default rooms on the next start.
+- The expense tracker's `expense-db` container (port 5432) may be running too; no port clash
+  (RBP publishes only 3003).
 
 ## Useful commands
 
@@ -126,5 +147,9 @@ npm test                     # all tests, headless
 npm run test:ui              # Playwright UI mode
 npm run report               # open last HTML report
 npm run typecheck            # tsc over all .js files
+npm run app:up               # local RBP in Docker, waits until healthy
+npm run test:local           # tests against http://localhost:3003
+npm run app:logs             # follow logs
+npm run app:down             # stop + remove (data reset)
 gh auth status               # must be hetal306 before pushing
 ```

@@ -1,3 +1,4 @@
+@guest
 Feature: Guest books a room
   As a guest of Shady Meadows B&B
   I want to book a room on the website
@@ -6,6 +7,7 @@ Feature: Guest books a room
   Background:
     Given the B&B has a Double room for £120 per night
 
+  @smoke
   Scenario: Guest books a free room for three nights
     When the guest opens the room for a stay of 3 nights
     Then the price summary shows

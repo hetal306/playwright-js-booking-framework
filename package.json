@@ -28,6 +28,7 @@
     "app:logs": "docker compose logs -f",
     "test:public": "BASE_URL=https://automationintesting.online playwright test --project=ui",
     "test:api": "playwright test --project=api",
-    "test:bdd": "bddgen && playwright test --project=bdd"
+    "test:bdd": "bddgen && playwright test --project=bdd",
+    "test:smoke": "bddgen && playwright test --project=bdd --grep @smoke"
   }
 }

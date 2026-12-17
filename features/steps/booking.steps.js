@@ -2,14 +2,13 @@
 import { Given, When, Then } from './fixtures.js';
 import { expect } from '../../src/fixtures.js';
 import { schemas } from '../../src/schemas.js';
-import { ROOM_TYPES } from '../../src/data/rooms.js';
+import { asRoomType } from '../../src/data/rooms.js';
 import { buildGuest, futureStay } from '../../src/data/bookings.js';
 
 /** @typedef {import('playwright-bdd').DataTable} DataTable */
 
 Given('the B&B has a {word} room for £{int} per night', async ({ createRoom, deleteBookingsOfRoom, story }, type, roomPrice) => {
-  if (!ROOM_TYPES.includes(type)) throw new Error(`Unknown room type "${type}", use one of ${ROOM_TYPES.join(', ')}`);
-  story.room = await createRoom({ type, roomPrice });
+  story.room = await createRoom({ type: asRoomType(type), roomPrice });
   deleteBookingsOfRoom(story.room.roomid);
 });
 

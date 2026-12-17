@@ -13,6 +13,8 @@ export class ReservationPage {
   constructor(page) {
     this.page = page;
     this.bookingPanel = page.locator('.booking-card');
+    // "£120" and "per night" are two spans side by side.
+    this.nightlyPrice = this.bookingPanel.getByText('per night', { exact: true }).locator('..').locator('span').first();
     this.reserveButton = this.bookingPanel.getByRole('button', { name: 'Reserve Now' });
     this.firstnameField = this.bookingPanel.getByRole('textbox', { name: 'Firstname' });
     this.lastnameField = this.bookingPanel.getByRole('textbox', { name: 'Lastname' });

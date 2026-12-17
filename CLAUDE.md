@@ -182,21 +182,40 @@ Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branc
   definitions" + snippet; `reservationPag` in a step → TS2339. Suite: 87 tests (81 api + 4 bdd +
   2 ui), ~15 s, 3 green runs in a row, no leftovers.
 
+- Step 8 done (17 Dec 2026): two features + tags. `features/admin-manages-rooms.feature` (@admin,
+  10 scenarios): login+logout (@smoke; logout goes to `/`, then /admin/rooms shows the login form),
+  wrong password, Outline "adds a <type> room" (Examples tagged @smoke: Double £120; second Examples:
+  Single £1, Suite £999; row checked in the admin list + nightly price on the guest's reservation
+  page), Outline validation messages (empty name, price 0, 1000), change price (details page),
+  remove room (gone from list and public API). `features/guest-contacts-the-bb.feature` (@guest,
+  6): message sent + thanks + admin opens it in the inbox (@smoke); Outline 5 invalid fields →
+  message shown, nothing in /api/message. Booking feature tagged @guest, main scenario @smoke.
+  New: `src/data/messages.js` (`SUBJECT_LENGTH` 5–100, `DESCRIPTION_LENGTH` 20–2000,
+  `buildMessage`), `asRoomType(text)` in rooms.js, fixture `deleteRoomsNamed(name)` (rooms made in
+  the UI, found by name), BDD fixture `logInAsAdmin` (adminToken as `token` cookie in the browser
+  context), page objects `contact-form.js`, `admin-login-page.js`, `admin-rooms-page.js`,
+  `admin-room-page.js`, `admin-messages-page.js`; `reservationPage.nightlyPrice`; steps split into
+  `booking.steps.js`, `admin.steps.js`, `contact.steps.js`; story type renamed `ScenarioStory`
+  (room, stay, guest, adminRoom, message). Script `test:smoke` (`--grep @smoke`, 4 scenarios).
+  Make-it-fail: wrong message in an Examples row → expected/received; a valid phone in the
+  "wrong phone" row → fails, created message still cleaned up; tag filter: @smoke 4, @admin 10,
+  @guest 10. Suite: 103 tests (81 api + 20 bdd + 2 ui), ~35 s (bdd on 1 worker), 3 green runs.
+
 Code layout: `src/` framework code (config, fixtures, matchers, schema loader, API clients in
 `src/api/`, test data in `src/data/`, page objects in `src/pages/`), `schemas/` JSON schemas,
 `features/` Gherkin + `features/steps/` step definitions and BDD fixtures, `tests/api/` API tests,
 `tests/ui/` browser tests.
 
-## NEXT STEP: Step 8 — More BDD features
+## NEXT STEP: Step 9 — API + UI end-to-end flows
 
-Explore first (local copy): admin login page and room management (`/admin`, create/edit/delete
-room in the UI), contact form on the home page (validation messages, message appears in the admin
-inbox). Features: "Admin manages rooms" (Scenario Outline over room types/prices, Examples table),
-"Guest contacts the B&B" (valid message, invalid inputs as Scenario Outline). Tags: `@smoke` on one
-scenario per feature, `@admin`/`@guest`; npm script to run a tag (`--grep @smoke`). Admin login in
-the browser: reuse the API token as cookie (no UI login per scenario) plus one scenario that logs
-in through the form. Page objects for admin pages. Clean up rooms and messages created through the
-UI. Make-it-fail: wrong Examples row; tag filter runs only tagged scenarios.
+Plain Playwright specs in `tests/e2e/` (new project `e2e`, Desktop Chrome) for flows that cross
+API and UI in both directions, which the BDD features don't cover yet. Ideas to explore first:
+a booking made on the website shows up in the admin room details (booking list under the room)
+and in the admin report calendar (`/admin/report`); the admin edits/deletes a booking in the UI →
+API shows it; a booking with email+phone raises the unread badge in the admin nav; branding
+changed through the API (`/api/branding`) appears on the home page — global data: local only,
+restore it after the test. Decide whether the bdd/e2e projects can run with more than 1 worker
+(room race: measure, or create rooms in a worker-scoped fixture). Make-it-fail per flow.
 
 ## Roadmap
 
@@ -210,7 +229,7 @@ UI. Make-it-fail: wrong Examples row; tag filter runs only tagged scenarios.
 | 5 | Bookings CRUD + negative tests — **done** |
 | 6 | JSON schema validation with ajv, custom `toMatchSchema` matcher — **done** |
 | 7 | BDD setup with playwright-bdd, first feature "Guest books a room", page objects — **done** |
-| 8 | More features: admin rooms, contact form, Scenario Outline, tags |
+| 8 | More features: admin rooms, contact form, Scenario Outline, tags — **done** |
 | 9 | API + UI end-to-end flows |
 | 10 | GitHub Actions: Docker app, typecheck, tests, HTML report artifact |
 | 11 | k6 smoke test (public + local), CI; JMeter comparison |
@@ -248,6 +267,20 @@ UI. Make-it-fail: wrong Examples row; tag filter runs only tagged scenarios.
   `role=alert` list (order not fixed); success = heading "Booking Confirmed" + "yyyy-MM-dd -
   yyyy-MM-dd". A 409 (dates taken) crashes the page: "This page couldn't load" (finding 14).
   Every website booking posts an admin message (email + phone always sent).
+- **Admin + contact facts (Step 8)**: admin login form (labels linked) → `/admin/rooms`, sets a
+  non-httpOnly `token` cookie (same token as the API), wrong password → `.alert-danger` "Invalid
+  credentials" (ui-api answers 401). Logout → home page `/`. Next.js has an empty `role=alert`
+  route announcer on every page: never use `getByRole('alert')` alone; use `.alert-danger`.
+  Room list rows `data-testid="roomlisting"` (5 `<p>`: name, type, accessible, price, features in
+  checkbox order), delete = `.roomDelete` in the row; create row: `#roomName`, `#type`,
+  `#accessible`, `#roomPrice`, feature checkboxes with labels (ids differ between create and
+  edit), no description/image (site stores a placeholder description). Room details
+  `/admin/room/{id}`: Edit → form → Update; "Room price: N". Validation errors as `.alert-danger`.
+  Contact form `#contact`: inputs by `data-testid` (ContactName/Email/Phone/Subject/Description;
+  "Message" label unlinked), errors `.alert-danger`, success "Thanks for getting in touch <name>!".
+  Message rules: name not blank (1 letter ok), email well-formed, phone 11–21, subject 5–100,
+  message 20–2000. Inbox `/admin/message`: rows `#message<n>` (name, subject), click opens a
+  `role=dialog` with name, phone, email, subject, text and marks it read (nav badge = unread).
 - Home page room cards (`#rooms .room-card`) show the room **type** ("Single") as heading, not
   the `roomName` from the API ("101"). Every card image has alt text "Single Room" (site bug).
 - Prices on the website are in £ (`£100 per night`); the API returns a plain number (`roomPrice`).
@@ -303,6 +336,7 @@ npx playwright install chromium
 npm test                     # all tests (api + ui) against the local copy
 npm run test:api             # API tests only
 npm run test:bdd             # generate (bddgen) and run the BDD scenarios
+npm run test:smoke           # only scenarios tagged @smoke
 npm run test:public          # UI tests against the public demo
 npm run test:ui              # Playwright UI mode
 npm run report               # open last HTML report

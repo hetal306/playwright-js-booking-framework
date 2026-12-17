@@ -35,6 +35,8 @@ import { schemaMatchers } from './matchers.js';
  *   after the test, deletes the admin messages from this guest ("Firstname Lastname")
  * @property {(roomid: number) => void} deleteBookingsOfRoom
  *   after the test, deletes every booking of this room (for bookings made through the website)
+ * @property {(roomName: string) => void} deleteRoomsNamed
+ *   after the test, deletes the rooms with this name (for rooms created in the admin pages)
  */
 
 /** @type {import('@playwright/test').Fixtures<ApiFixtures, {}, BuiltInTestFixtures, BuiltInWorkerFixtures>} */
@@ -153,6 +155,20 @@ export const apiFixtures = {
       const { bookings } = await (await adminBookingClient.listForRoom(roomid)).json();
       for (const booking of bookings) {
         await adminBookingClient.delete(booking.bookingid);
+      }
+    }
+  },
+
+  deleteRoomsNamed: async ({ adminRoomClient }, use) => {
+    /** @type {string[]} */
+    const roomNames = [];
+    await use((roomName) => {
+      roomNames.push(roomName);
+    });
+    if (roomNames.length === 0) return;
+    for (const room of await adminRoomClient.listRooms()) {
+      if (roomNames.includes(room.roomName)) {
+        await adminRoomClient.delete(room.roomid);
       }
     }
   },

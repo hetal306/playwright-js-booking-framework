@@ -54,3 +54,15 @@ export function buildRoom(overrides = {}) {
     ...overrides,
   };
 }
+
+/**
+ * A room type written in a feature file, checked against the allowed types.
+ * @param {string} text
+ * @returns {RoomType}
+ */
+export function asRoomType(text) {
+  if (!(/** @type {readonly string[]} */ (ROOM_TYPES)).includes(text)) {
+    throw new Error(`Unknown room type "${text}", use one of ${ROOM_TYPES.join(', ')}`);
+  }
+  return /** @type {RoomType} */ (text);
+}

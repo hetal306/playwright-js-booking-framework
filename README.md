@@ -5,18 +5,25 @@ Test automation in **Playwright + JavaScript** for the
 a hotel booking practice app with a website, an admin area and a REST API
 ([public demo](https://automationintesting.online)).
 
-> **Status: in progress.** 81 API tests (auth, rooms, bookings, response schemas), 4 BDD
-> scenarios and 2 UI tests, running against a local Docker copy of the app; 16 bugs found so far
-> (see [Findings](#findings)).
+> **Status: in progress.** 81 API tests (auth, rooms, bookings, response schemas), 20 BDD
+> scenarios in 3 features and 2 UI tests, running against a local Docker copy of the app; 17 bugs
+> found so far (see [Findings](#findings)).
 > This README grows with each step and describes only what already works.
 
 ## What works today
 
-- **BDD scenarios in Gherkin** (4), run by Playwright through
-  [playwright-bdd](https://vitalets.github.io/playwright-bdd/): a guest books a room on the
-  website (price summary, booking form, confirmation, booking checked through the API), a form
-  sent without details, and two known website bugs (see [BDD](#bdd-feature-files)).
-- **Page objects** for the home page and the reservation page, used by the step definitions.
+- **BDD scenarios in Gherkin** (20 in 3 features), run by Playwright through
+  [playwright-bdd](https://vitalets.github.io/playwright-bdd/) (see [BDD](#bdd-feature-files)):
+  - *Guest books a room*: price summary, booking form, confirmation, booking checked through the
+    API; a form sent without details; two known website bugs.
+  - *Admin manages rooms*: login and logout, wrong password, adding rooms (Scenario Outline over
+    types and the price limits), validation messages, changing a price and removing a room, each
+    checked on the guest's side as well.
+  - *Guest contacts the B&B*: a message sent on the home page and read by the admin in the
+    inbox; five invalid inputs (Scenario Outline).
+  - Tags `@guest`, `@admin` and `@smoke` (4 key scenarios, `npm run test:smoke`).
+- **Page objects** for the home page, reservation page, contact form and the admin pages (login,
+  rooms, room details, messages), used by the step definitions.
 - **API tests for authentication** (14): login with the demo admin, rejected credentials,
   malformed requests, token validation, logout, and which endpoints need a token.
 - **API tests for rooms** (24): create, read, update, delete; every room type and the price
@@ -64,6 +71,7 @@ npm run app:down                    # stop the app
 | `npm test` | Generate the BDD tests, then run all tests (API, BDD, UI) against the local copy |
 | `npm run test:api` | Run only the API tests |
 | `npm run test:bdd` | Generate and run only the BDD scenarios |
+| `npm run test:smoke` | Generate and run only the scenarios tagged `@smoke` |
 | `npm run test:public` | Run only the UI tests against the public demo |
 | `npm run test:ui` | Playwright UI mode: pick tests, watch them run, time-travel through each step |
 | `npm run report` | Open the last HTML report |
@@ -209,6 +217,29 @@ booking is made in the browser, and the API confirms it was stored.
 - The type checker knows every fixture a step can ask for, so a typo in a step is an error.
 - A known bug is tagged `@fail` in the feature file (Playwright's `test.fail()`).
 
+**Scenario Outlines** run one scenario per row of an Examples table, e.g. the contact form
+validation in `features/guest-contacts-the-bb.feature`:
+
+```gherkin
+Scenario Outline: Guest is told what is wrong with the <field>
+  When the guest sends a message with the <field> "<value>"
+  Then the guest is told "<message>"
+  And the B&B receives no message from the guest
+
+  Examples:
+    | field   | value               | message                                         |
+    | name    |                     | Name may not be blank                           |
+    | email   | not-an-email        | must be a well-formed email address             |
+    | phone   | 0123456789          | Phone must be between 11 and 21 characters.     |
+```
+
+**Tags** select scenarios: `@guest` / `@admin` on a feature, `@smoke` on single scenarios or on
+one Examples table of an Outline. Playwright filters by tag, e.g.
+`npx playwright test --project=bdd --grep @admin`.
+
+Admin scenarios don't log in through the form each time: the browser gets the admin token from
+the API as a cookie (`logInAsAdmin` fixture). The login form itself has its own scenario.
+
 ## Findings
 
 Found while exploring the source, the API and the website (Dec 2026), numbered in the order
@@ -233,11 +264,13 @@ bug exists and turns red once it is fixed, so the marker can be removed.
 | 13 | Low | A room created without `features` comes back with `"features": [null]` | `rooms.spec.js` (found by the room schema) |
 | 14 | **High** | **The booking page crashes when the dates are taken**: the API correctly answers 409, but the website expects a list of error messages in the answer and shows "This page couldn't load" instead of "not available". The most likely error a real guest meets. | `guest-books-a-room.feature` |
 | 15 | Medium | The home page shows only the first three rooms (`rooms.slice(0, 3)` in the website code) and there is no other room list: a room the B&B adds later is never offered to guests | `guest-books-a-room.feature` |
-| 16 | Low | Accessibility: the "Check In" / "Check Out" labels of the home page date form are not linked to their inputs, so screen readers can't name the fields | Noted; the page object finds the fields by position |
+| 16 | Low | Accessibility: form labels not linked to their inputs, so screen readers can't name the fields: "Check In" / "Check Out" on the home page, "Message" in the contact form (points to `message`, the field is `description`) | Noted; the page objects use position or test ids |
+| 17 | Low | The admin login page shows a "Logout" button although nobody is logged in | Noted |
 
 Design notes (not bugs, but worth knowing): impossible stays (checkout not after check-in) give
 409 instead of 400; a booking without `depositpaid` is stored as `false`; `fieldErrors` don't
-say which field a message belongs to.
+say which field a message belongs to; a contact message's name only must not be blank (one
+letter is accepted); logging out of the admin area leads to the B&B home page.
 
 ## Project layout
 
@@ -255,16 +288,16 @@ src/data/bookings.js     booking rules (name/phone lengths), date helpers, build
 src/schemas.js           loads the JSON schemas into ajv, turns errors into readable lines
 src/matchers.js          the custom matcher toMatchSchema
 schemas/                 JSON schemas of the API responses
-src/pages/               page objects: home page, reservation page
-features/                Gherkin feature files
-features/steps/          step definitions and the BDD fixtures (page objects, scenario data)
+src/data/messages.js     contact message rules (subject/message lengths) and buildMessage()
+src/pages/               page objects: home page, reservation page, contact form, admin pages
+features/                Gherkin feature files: booking, admin rooms, contact form
+features/steps/          step definitions per area and the BDD fixtures (page objects, admin login, scenario data)
 tests/api/               API tests (no browser)
 tests/ui/                browser tests
 ```
 
 ## What this project will cover next
 
-- More BDD features: the admin managing rooms, the contact form, Scenario Outlines and tags
 - End-to-end flows that mix API and UI
 - Load tests with k6
 - GitHub Actions with an HTML test report

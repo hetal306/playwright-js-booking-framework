@@ -5,12 +5,18 @@ Test automation in **Playwright + JavaScript** for the
 a hotel booking practice app with a website, an admin area and a REST API
 ([public demo](https://automationintesting.online)).
 
-> **Status: in progress.** 81 API tests (auth, rooms, bookings, response schemas) and 2 UI tests,
-> running against a local Docker copy of the app; 13 bugs found so far (see [Findings](#findings)).
+> **Status: in progress.** 81 API tests (auth, rooms, bookings, response schemas), 4 BDD
+> scenarios and 2 UI tests, running against a local Docker copy of the app; 16 bugs found so far
+> (see [Findings](#findings)).
 > This README grows with each step and describes only what already works.
 
 ## What works today
 
+- **BDD scenarios in Gherkin** (4), run by Playwright through
+  [playwright-bdd](https://vitalets.github.io/playwright-bdd/): a guest books a room on the
+  website (price summary, booking form, confirmation, booking checked through the API), a form
+  sent without details, and two known website bugs (see [BDD](#bdd-feature-files)).
+- **Page objects** for the home page and the reservation page, used by the step definitions.
 - **API tests for authentication** (14): login with the demo admin, rejected credentials,
   malformed requests, token validation, logout, and which endpoints need a token.
 - **API tests for rooms** (24): create, read, update, delete; every room type and the price
@@ -55,8 +61,9 @@ npm run app:down                    # stop the app
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Run all tests (API + UI) against the local copy |
+| `npm test` | Generate the BDD tests, then run all tests (API, BDD, UI) against the local copy |
 | `npm run test:api` | Run only the API tests |
+| `npm run test:bdd` | Generate and run only the BDD scenarios |
 | `npm run test:public` | Run only the UI tests against the public demo |
 | `npm run test:ui` | Playwright UI mode: pick tests, watch them run, time-travel through each step |
 | `npm run report` | Open the last HTML report |
@@ -168,12 +175,46 @@ The schemas are plain JSON files, not tied to this framework. The ones that don'
 file (`room`, `booking`, `validation-error`) can be used as they are in a Postman test with
 `pm.response.to.have.jsonSchema(schema)`.
 
+## BDD: feature files
+
+Feature files in `features/` describe behaviour in the words of the business, without selectors
+or URLs, so a product owner can read and review them. An excerpt of
+`features/guest-books-a-room.feature`:
+
+```gherkin
+Background:
+  Given the B&B has a Double room for £120 per night
+
+Scenario: Guest books a free room for three nights
+  When the guest opens the room for a stay of 3 nights
+  Then the price summary shows
+    | Item            | Amount |
+    | £120 x 3 nights | £360   |
+    | Cleaning fee    | £25    |
+    | Service fee     | £15    |
+    | Total           | £400   |
+  When the guest reserves the room with their contact details
+  Then the booking is confirmed for the chosen dates
+  And the B&B has the booking under the guest's name
+```
+
+How it runs: `bddgen` turns each scenario into a normal Playwright test (in `.features-gen/`,
+not committed), so BDD tests get the same fixtures, parallel runs, traces and HTML report as all
+other tests. Step definitions in `features/steps/` call page objects (`src/pages/`) for the
+website and the API clients for setup and checks: the room is created through the API, the
+booking is made in the browser, and the API confirms it was stored.
+
+- A step text without a step definition stops `bddgen` before anything runs, and it prints a
+  snippet for the missing step.
+- The type checker knows every fixture a step can ask for, so a typo in a step is an error.
+- A known bug is tagged `@fail` in the feature file (Playwright's `test.fail()`).
+
 ## Findings
 
-Found while exploring the source and testing the API (Dec 2026). Where the "Test" column names a
-file, the bug is pinned by a test marked `test.fail()`: the run stays green while the bug exists
-and turns red once it is fixed, so the marker can be removed. Severity is my assessment for a
-real B&B.
+Found while exploring the source, the API and the website (Dec 2026), numbered in the order
+found; severity is my assessment for a real B&B. Where the "Test" column names a file, the bug is
+pinned by a test marked `test.fail()` (`@fail` in a feature file): the run stays green while the
+bug exists and turns red once it is fixed, so the marker can be removed.
 
 | # | Severity | Finding | Test |
 | --- | --- | --- | --- |
@@ -190,6 +231,9 @@ real B&B.
 | 11 | Low | Duplicate room names are accepted: two rooms "101" can exist | `rooms.spec.js` |
 | 12 | Low | Validation errors expose Java internals in `errorMessage` (class and method names, stack details) | Noted; tests check the readable `fieldErrors` |
 | 13 | Low | A room created without `features` comes back with `"features": [null]` | `rooms.spec.js` (found by the room schema) |
+| 14 | **High** | **The booking page crashes when the dates are taken**: the API correctly answers 409, but the website expects a list of error messages in the answer and shows "This page couldn't load" instead of "not available". The most likely error a real guest meets. | `guest-books-a-room.feature` |
+| 15 | Medium | The home page shows only the first three rooms (`rooms.slice(0, 3)` in the website code) and there is no other room list: a room the B&B adds later is never offered to guests | `guest-books-a-room.feature` |
+| 16 | Low | Accessibility: the "Check In" / "Check Out" labels of the home page date form are not linked to their inputs, so screen readers can't name the fields | Noted; the page object finds the fields by position |
 
 Design notes (not bugs, but worth knowing): impossible stays (checkout not after check-in) give
 409 instead of 400; a booking without `depositpaid` is stored as `false`; `fieldErrors` don't
@@ -198,7 +242,7 @@ say which field a message belongs to.
 ## Project layout
 
 ```
-playwright.config.js     runner settings: projects api + ui, base URL, reporters
+playwright.config.js     runner settings: projects api, ui and bdd, base URL, reporters
 jsconfig.json            type checking for plain JavaScript
 compose.yaml             local copy of the app: 7 services, only the website (port 3003) published
 src/config.js            base URL and the demo admin account
@@ -211,13 +255,16 @@ src/data/bookings.js     booking rules (name/phone lengths), date helpers, build
 src/schemas.js           loads the JSON schemas into ajv, turns errors into readable lines
 src/matchers.js          the custom matcher toMatchSchema
 schemas/                 JSON schemas of the API responses
+src/pages/               page objects: home page, reservation page
+features/                Gherkin feature files
+features/steps/          step definitions and the BDD fixtures (page objects, scenario data)
 tests/api/               API tests (no browser)
 tests/ui/                browser tests
 ```
 
 ## What this project will cover next
 
-- BDD: Gherkin feature files run by Playwright (playwright-bdd)
+- More BDD features: the admin managing rooms, the contact form, Scenario Outlines and tags
 - End-to-end flows that mix API and UI
 - Load tests with k6
 - GitHub Actions with an HTML test report

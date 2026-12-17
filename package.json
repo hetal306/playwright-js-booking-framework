@@ -15,17 +15,19 @@
     "@types/node": "^26.6.12",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "playwright-bdd": "^9.2.1",
     "typescript": "^7.0.2"
   },
   "scripts": {
-    "test": "playwright test",
-    "test:ui": "playwright test --ui",
+    "test": "bddgen && playwright test",
+    "test:ui": "bddgen && playwright test --ui",
     "report": "playwright show-report",
     "typecheck": "tsc -p jsconfig.json",
     "app:up": "docker compose up -d --wait --wait-timeout 300",
     "app:down": "docker compose down",
     "app:logs": "docker compose logs -f",
     "test:public": "BASE_URL=https://automationintesting.online playwright test --project=ui",
-    "test:api": "playwright test --project=api"
+    "test:api": "playwright test --project=api",
+    "test:bdd": "bddgen && playwright test --project=bdd"
   }
 }

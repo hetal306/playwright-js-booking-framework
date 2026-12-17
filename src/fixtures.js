@@ -33,10 +33,12 @@ import { schemaMatchers } from './matchers.js';
  *   creates a valid booking (random guest, future stay + overrides) as a guest; deleted after the test
  * @property {(guestName: string) => void} deleteMessagesFrom
  *   after the test, deletes the admin messages from this guest ("Firstname Lastname")
+ * @property {(roomid: number) => void} deleteBookingsOfRoom
+ *   after the test, deletes every booking of this room (for bookings made through the website)
  */
 
 /** @type {import('@playwright/test').Fixtures<ApiFixtures, {}, BuiltInTestFixtures, BuiltInWorkerFixtures>} */
-const apiFixtures = {
+export const apiFixtures = {
   authClient: async ({ request }, use) => {
     await use(new AuthClient(request));
   },
@@ -136,6 +138,22 @@ const apiFixtures = {
     const { messages } = await (await adminRequest.get('/api/message')).json();
     for (const message of messages.filter((/** @type {{ name: string }} */ m) => guestNames.includes(m.name))) {
       await adminRequest.delete(`/api/message/${message.id}`);
+    }
+  },
+
+  // Deleting a room leaves its bookings in the booking service, so they are removed by room.
+  deleteBookingsOfRoom: async ({ adminBookingClient }, use) => {
+    /** @type {number[]} */
+    const roomIds = [];
+    await use((roomid) => {
+      roomIds.push(roomid);
+    });
+    for (const roomid of roomIds) {
+      /** @type {{ bookings: Booking[] }} */
+      const { bookings } = await (await adminBookingClient.listForRoom(roomid)).json();
+      for (const booking of bookings) {
+        await adminBookingClient.delete(booking.bookingid);
+      }
     }
   },
 };

@@ -40,7 +40,7 @@ site gets only the read-only UI tests (`npm run test:public`) and the k6 smoke t
 | Runtime | Node.js 26 LTS (`.nvmrc`), npm, ES modules (`"type": "module"`) |
 | Language | Plain JavaScript + JSDoc + `// @ts-check` (type errors shown in the editor) |
 | Test runner | @playwright/test 1.66.0 |
-| BDD | playwright-bdd 9.2.1 (feature files → generated Playwright tests in `.features-gen/`) |
+| BDD | playwright-bdd 9.2.1 (feature files → generated Playwright tests in `.features-gen/`; installed Step 7) |
 | Schema validation | ajv 8.20.0 + ajv-formats 3.0.1 (installed Step 6) |
 | Test data | @faker-js/faker 10.6.0 (installed Step 4) |
 | Type checking | typescript 7.0.2 (`tsc -p jsconfig.json`, checks JS only, emits nothing) + @types/node 26 |
@@ -159,20 +159,44 @@ Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branc
   property"); `schemas.romo` → TS2339; `expect(await r.json()).toMatchSchema` → TS2339.
   Suite: 83 tests (81 api + 2 ui), ~15 s, no leftovers.
 
+- Step 7 done (17 Dec 2026): playwright-bdd 9.2.1. `playwright.config.js`: `defineBddConfig`
+  (features `features/*.feature`, steps `features/steps/*.js`, output `.features-gen/`), project
+  `bdd` (Desktop Chrome, `workers: 1`: every scenario creates a room, see room race). Scripts:
+  `test` and `test:ui` run `bddgen` first, new `test:bdd`. `src/fixtures.js` now exports
+  `apiFixtures` and has `deleteBookingsOfRoom(roomid)` (teardown deletes all bookings of the room:
+  bookings made in the browser have no id in the test). `src/data/bookings.js`: `futureStay(nights?)`,
+  `buildGuest()` (names + email + phone; the website form requires all four). Page objects
+  `src/pages/home-page.js` (date fields by position, `chooseDates`, `bookNowLink(roomid)`) and
+  `src/pages/reservation-page.js` (`open(roomid, stay)`, `reserve(guest)`, `reserveWithEmptyForm`,
+  `priceSummaryCells`, `errorMessages`, `confirmationHeading`, `confirmedDates`).
+  `features/steps/fixtures.js`: `test = bddBase.extend(apiFixtures).extend(bddFixtures)` (homePage,
+  reservationPage, `story` = per-scenario object: room, stay, guest), `Given/When/Then` from
+  `createBdd(test)`. `features/steps/booking.steps.js`: Playwright-style steps (fixtures first,
+  then step args), DataTable for the price summary.
+  `features/guest-books-a-room.feature` (4): Background creates a Double room £120 via API;
+  books 3 nights (price table, confirmation, booking checked via API + schema); empty form → first
+  and last name messages, nothing stored; `@fail` dates already booked (page crash, finding 14);
+  `@fail` new room on home page (finding 15).
+  Make-it-fail: both `@fail` removed → fail at their Then (alert not found / link not found,
+  screenshot shows the crash page); total £410 → array diff; step text typo → bddgen "Missing step
+  definitions" + snippet; `reservationPag` in a step → TS2339. Suite: 87 tests (81 api + 4 bdd +
+  2 ui), ~15 s, 3 green runs in a row, no leftovers.
+
 Code layout: `src/` framework code (config, fixtures, matchers, schema loader, API clients in
-`src/api/`, test data in `src/data/`), `schemas/` JSON schemas, `tests/api/` API tests, `tests/ui/`
-browser tests.
+`src/api/`, test data in `src/data/`, page objects in `src/pages/`), `schemas/` JSON schemas,
+`features/` Gherkin + `features/steps/` step definitions and BDD fixtures, `tests/api/` API tests,
+`tests/ui/` browser tests.
 
-## NEXT STEP: Step 7 — BDD setup with playwright-bdd
+## NEXT STEP: Step 8 — More BDD features
 
-Install playwright-bdd (check latest version; must support @playwright/test 1.66). `defineBddConfig`
-in playwright.config.js (new project `bdd`, features in `features/`, steps in `steps/`, generated
-tests in `.features-gen/`, already git-ignored and excluded in jsconfig). First feature "Guest books
-a room" written for a product owner (no selectors in Gherkin). Page objects for home page and
-reservation page (`src/pages/`). Explore the booking UI first (calendar, form, confirmation) on the
-local copy. Test data: room created through the API (fixture), booking cleaned up. Mind the room
-race (ui/bdd run in parallel with the api worker). Make-it-fail: wrong step text → missing step;
-wrong expected confirmation text.
+Explore first (local copy): admin login page and room management (`/admin`, create/edit/delete
+room in the UI), contact form on the home page (validation messages, message appears in the admin
+inbox). Features: "Admin manages rooms" (Scenario Outline over room types/prices, Examples table),
+"Guest contacts the B&B" (valid message, invalid inputs as Scenario Outline). Tags: `@smoke` on one
+scenario per feature, `@admin`/`@guest`; npm script to run a tag (`--grep @smoke`). Admin login in
+the browser: reuse the API token as cookie (no UI login per scenario) plus one scenario that logs
+in through the form. Page objects for admin pages. Clean up rooms and messages created through the
+UI. Make-it-fail: wrong Examples row; tag filter runs only tagged scenarios.
 
 ## Roadmap
 
@@ -185,7 +209,7 @@ wrong expected confirmation text.
 | 4 | Rooms CRUD API tests, faker data builders, cleanup — **done** |
 | 5 | Bookings CRUD + negative tests — **done** |
 | 6 | JSON schema validation with ajv, custom `toMatchSchema` matcher — **done** |
-| 7 | BDD setup with playwright-bdd, first feature "Guest books a room", page objects |
+| 7 | BDD setup with playwright-bdd, first feature "Guest books a room", page objects — **done** |
 | 8 | More features: admin rooms, contact form, Scenario Outline, tags |
 | 9 | API + UI end-to-end flows |
 | 10 | GitHub Actions: Docker app, typecheck, tests, HTML report artifact |
@@ -212,6 +236,18 @@ wrong expected confirmation text.
 - **Shared Mac, two GitHub accounts**: run `gh auth status` before any push; it must show
   `hetal306` as the active account (`gh auth switch` if not).
 - The public site's data changes under you (other users): never assert exact room/booking counts there.
+- **Website facts (Step 7)**: the Next.js site is prerendered/cached (`x-nextjs-cache: HIT`); the
+  browser loads data from `/ui-api/*` (e.g. `/ui-api/room`, `/ui-api/booking`), which the site
+  forwards to the services. The home page shows only the FIRST THREE rooms (`rooms.slice(0, 3)`;
+  finding 15): a test room is never on the home page while rooms 1–3 exist, so booking scenarios
+  open `/reservation/{id}?checkin=yyyy-MM-dd&checkout=yyyy-MM-dd` directly. Home date fields
+  (react-datepicker, dd/MM/yyyy) have labels not linked to the inputs: find them by position;
+  "Book now" links take the typed dates at once. Reservation page: "Reserve Now" opens the form
+  (Firstname, Lastname, Email, Phone, all required by the site), second click sends; price summary
+  = nights × price + cleaning £25 + service £15; validation errors = API `fieldErrors` in a
+  `role=alert` list (order not fixed); success = heading "Booking Confirmed" + "yyyy-MM-dd -
+  yyyy-MM-dd". A 409 (dates taken) crashes the page: "This page couldn't load" (finding 14).
+  Every website booking posts an admin message (email + phone always sent).
 - Home page room cards (`#rooms .room-card`) show the room **type** ("Single") as heading, not
   the `roomName` from the API ("101"). Every card image has alt text "Single Room" (site bug).
 - Prices on the website are in £ (`£100 per night`); the API returns a plain number (`roomPrice`).
@@ -266,6 +302,7 @@ npm ci                       # install exact versions from package-lock.json
 npx playwright install chromium
 npm test                     # all tests (api + ui) against the local copy
 npm run test:api             # API tests only
+npm run test:bdd             # generate (bddgen) and run the BDD scenarios
 npm run test:public          # UI tests against the public demo
 npm run test:ui              # Playwright UI mode
 npm run report               # open last HTML report

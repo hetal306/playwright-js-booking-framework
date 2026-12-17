@@ -48,13 +48,22 @@ export function today() {
 }
 
 /**
- * A stay in the future: check-in 30 to 300 days ahead, 1 to 7 nights.
+ * A stay in the future: check-in 30 to 300 days ahead, 1 to 7 nights unless given.
  * Each test books its own room, so random dates never clash with other tests.
+ * @param {number} [nights]
  * @returns {BookingDates}
  */
-export function futureStay() {
+export function futureStay(nights = faker.number.int({ min: 1, max: 7 })) {
   const checkin = addDays(today(), faker.number.int({ min: 30, max: 300 }));
-  return { checkin, checkout: addDays(checkin, faker.number.int({ min: 1, max: 7 })) };
+  return { checkin, checkout: addDays(checkin, nights) };
+}
+
+/** @returns {{ firstname: string, lastname: string }} random names within the booking service limits */
+function guestNames() {
+  return {
+    firstname: faker.person.firstName().padEnd(NAME_LENGTH.firstname.min, 'a').slice(0, NAME_LENGTH.firstname.max),
+    lastname: faker.person.lastName().padEnd(NAME_LENGTH.lastname.min, 'a').slice(0, NAME_LENGTH.lastname.max),
+  };
 }
 
 /**
@@ -67,8 +76,7 @@ export function futureStay() {
 export function buildBooking(roomid, overrides = {}) {
   return {
     roomid,
-    firstname: faker.person.firstName().padEnd(NAME_LENGTH.firstname.min, 'a').slice(0, NAME_LENGTH.firstname.max),
-    lastname: faker.person.lastName().padEnd(NAME_LENGTH.lastname.min, 'a').slice(0, NAME_LENGTH.lastname.max),
+    ...guestNames(),
     depositpaid: faker.datatype.boolean(),
     bookingdates: futureStay(),
     ...overrides,
@@ -84,4 +92,14 @@ export function buildContact() {
     email: faker.internet.email({ provider: 'example.com' }).toLowerCase(),
     phone: faker.string.numeric(PHONE_LENGTH.min),
   };
+}
+
+/** @typedef {{ firstname: string, lastname: string, email: string, phone: string }} Guest */
+
+/**
+ * A guest as the website's booking form asks for them: the form requires email and phone.
+ * @returns {Guest}
+ */
+export function buildGuest() {
+  return { ...guestNames(), ...buildContact() };
 }

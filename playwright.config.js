@@ -1,8 +1,15 @@
 // @ts-check
 import { defineConfig, devices } from '@playwright/test';
+import { defineBddConfig } from 'playwright-bdd';
 import { baseURL } from './src/config.js';
 
 const isCI = !!process.env.CI;
+
+// `bddgen` turns the feature files into Playwright tests in .features-gen/, run by project "bdd".
+const bddTestDir = defineBddConfig({
+  features: 'features/*.feature',
+  steps: 'features/steps/*.js',
+});
 
 export default defineConfig({
   fullyParallel: true,
@@ -27,6 +34,14 @@ export default defineConfig({
       name: 'ui',
       testDir: './tests/ui',
       use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'bdd',
+      testDir: bddTestDir,
+      use: { ...devices['Desktop Chrome'] },
+      // Every scenario creates a room (same race as above); one at a time here as well, so at
+      // most two rooms are created at once (one from the api project).
+      workers: 1,
     },
   ],
 });

@@ -41,7 +41,7 @@ site gets only the read-only UI tests (`npm run test:public`) and the k6 smoke t
 | Language | Plain JavaScript + JSDoc + `// @ts-check` (type errors shown in the editor) |
 | Test runner | @playwright/test 1.66.0 |
 | BDD | playwright-bdd 9.2.1 (feature files → generated Playwright tests in `.features-gen/`) |
-| Schema validation | ajv 8.20.0 + ajv-formats 3.0.1 |
+| Schema validation | ajv 8.20.0 + ajv-formats 3.0.1 (installed Step 6) |
 | Test data | @faker-js/faker 10.6.0 (installed Step 4) |
 | Type checking | typescript 7.0.2 (`tsc -p jsconfig.json`, checks JS only, emits nothing) + @types/node 26 |
 | Load tests | k6 v2.4.0 (Homebrew locally, official action/image in CI) |
@@ -142,16 +142,37 @@ Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branc
   cleanup off → 3 messages left; overlap moved 1 day → 409; `buildBooking("5")` → TS2345.
   Suite: 82 tests (80 api + 2 ui), ~14 s, no leftovers (3 rooms, 3 bookings, 1 message).
 
-Code layout: `src/` framework code (config, fixtures, API clients in `src/api/`, test data in
-`src/data/`), `tests/api/` API tests, `tests/ui/` browser tests.
+- Step 6 done (17 Dec 2026): ajv 8.20.0 + ajv-formats 3.0.1. `schemas/` (draft 2020-12, relative
+  `$id` = file name, `$ref` between files): `room`, `room-list`, `booking` (`$defs/bookingDates`,
+  `format: date`), `booking-response` (create 201 + update 200), `booking-list`, `booking-summary`,
+  `validation-error` (only 400s have a body; 403/404/409 are empty). All `additionalProperties: false`
+  (catches leaked/new fields). `src/schemas.js`: `schemas` object (JSON imports
+  `with { type: 'json' }`, `resolveJsonModule` in jsconfig), one `Ajv2020` (`allErrors`, `verbose`),
+  `schemaProblems(schema, data)` → lines "path problem, got value" (max 10).
+  `src/matchers.js`: async `toMatchSchema(response, schema)` on the APIResponse (reads the body;
+  message = status + URL + schema title + problems). `src/fixtures.js` exports
+  `expect = baseExpect.extend(schemaMatchers)`. Used in rooms.spec (create, read, list, update,
+  400s) and bookings.spec (create, read, list, update, 400s, summary); booking-dates.spec only
+  checks statuses (empty bodies). New known issue: room without `features` → `[null]` (finding 13).
+  Make-it-fail: marker removed → "/features/0 must be string, got null"; `roomPrice` declared
+  string → 3 room tests fail; `depositpaid` removed from booking schema → 3 fail ("unexpected
+  property"); `schemas.romo` → TS2339; `expect(await r.json()).toMatchSchema` → TS2339.
+  Suite: 83 tests (81 api + 2 ui), ~15 s, no leftovers.
 
-## NEXT STEP: Step 6 — JSON schema validation
+Code layout: `src/` framework code (config, fixtures, matchers, schema loader, API clients in
+`src/api/`, test data in `src/data/`), `schemas/` JSON schemas, `tests/api/` API tests, `tests/ui/`
+browser tests.
 
-Install ajv + ajv-formats (check latest versions); JSON schemas for room, room list, booking,
-created booking, booking list, summary, error body (`schemas/` folder, draft 2020-12);
-`toMatchSchema` custom matcher via `expect.extend` (readable error: path + message), typed in JSDoc;
-use it in the existing tests where responses are read. Expect the schema to catch
-`"features": [null]` (finding 13): pin with `test.fail()`. Make-it-fail: break a schema field type.
+## NEXT STEP: Step 7 — BDD setup with playwright-bdd
+
+Install playwright-bdd (check latest version; must support @playwright/test 1.66). `defineBddConfig`
+in playwright.config.js (new project `bdd`, features in `features/`, steps in `steps/`, generated
+tests in `.features-gen/`, already git-ignored and excluded in jsconfig). First feature "Guest books
+a room" written for a product owner (no selectors in Gherkin). Page objects for home page and
+reservation page (`src/pages/`). Explore the booking UI first (calendar, form, confirmation) on the
+local copy. Test data: room created through the API (fixture), booking cleaned up. Mind the room
+race (ui/bdd run in parallel with the api worker). Make-it-fail: wrong step text → missing step;
+wrong expected confirmation text.
 
 ## Roadmap
 
@@ -163,7 +184,7 @@ use it in the existing tests where responses are read. Expect the schema to catc
 | 3 | API client + auth (request fixture, demo admin login, 401/403) — **done** |
 | 4 | Rooms CRUD API tests, faker data builders, cleanup — **done** |
 | 5 | Bookings CRUD + negative tests — **done** |
-| 6 | JSON schema validation with ajv, custom `toMatchSchema` matcher |
+| 6 | JSON schema validation with ajv, custom `toMatchSchema` matcher — **done** |
 | 7 | BDD setup with playwright-bdd, first feature "Guest books a room", page objects |
 | 8 | More features: admin rooms, contact form, Scenario Outline, tags |
 | 9 | API + UI end-to-end flows |

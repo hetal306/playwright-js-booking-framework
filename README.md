@@ -5,21 +5,24 @@ Test automation in **Playwright + JavaScript** for the
 a hotel booking practice app with a website, an admin area and a REST API
 ([public demo](https://automationintesting.online)).
 
-> **Status: in progress.** 80 API tests (auth, rooms, bookings) and 2 UI tests, running against a
-> local Docker copy of the app; 13 bugs found so far (see [Findings](#findings)). This README grows with each step and describes only what
-> already works.
+> **Status: in progress.** 81 API tests (auth, rooms, bookings, response schemas) and 2 UI tests,
+> running against a local Docker copy of the app; 13 bugs found so far (see [Findings](#findings)).
+> This README grows with each step and describes only what already works.
 
 ## What works today
 
 - **API tests for authentication** (14): login with the demo admin, rejected credentials,
   malformed requests, token validation, logout, and which endpoints need a token.
-- **API tests for rooms** (23): create, read, update, delete; every room type and the price
+- **API tests for rooms** (24): create, read, update, delete; every room type and the price
   boundaries (1, 999); 8 invalid inputs rejected with the right validation message and nothing
   saved; no changes without a token; unknown ids.
 - **API tests for bookings** (43): a guest books without a token; the admin reads, changes and
   deletes; overlapping stays (5 kinds rejected, back-to-back and other rooms accepted); invalid
   dates; name and phone length boundaries; 10 invalid inputs; a booking with email and phone
   posts a message to the admin inbox (checked across two services); access without a token.
+- **JSON schema validation** of every response body the tests read: rooms, room list, bookings,
+  booking list, the public summary and validation errors, with a custom matcher
+  `await expect(response).toMatchSchema(schemas.room)` (see [Response schemas](#response-schemas)).
 - API tests use Playwright's built-in HTTP client, no browser. They run one at a time because of
   a race condition in the app (see Findings).
 - **Generated test data** with [faker](https://fakerjs.dev): `buildRoom()` makes a valid room with
@@ -145,6 +148,26 @@ Rules: first name 3–18 characters, last name 3–30, dates `yyyy-MM-dd` with c
 check-in (otherwise 409), optional email and phone (11–21 characters). A guest may check in on
 the day the previous guest checks out.
 
+## Response schemas
+
+The JSON schemas in `schemas/` (draft 2020-12) describe each response shape of the API; ajv
+checks the bodies against them. They are strict on purpose: `additionalProperties: false` means a
+new or leaked field fails the test, e.g. guest names appearing in the public summary, or email
+and phone in a stored booking. Dates use `format: "date"`, so `2030-02-30` fails too.
+
+A failure names the request, the schema and every problem with its path and value:
+
+```
+Error: expect(response).toMatchSchema(room.schema.json)
+
+Body of 201 http://localhost:3003/api/room does not match "Room":
+  /features/0 must be string, got null
+```
+
+The schemas are plain JSON files, not tied to this framework. The ones that don't point to another
+file (`room`, `booking`, `validation-error`) can be used as they are in a Postman test with
+`pm.response.to.have.jsonSchema(schema)`.
+
 ## Findings
 
 Found while exploring the source and testing the API (Dec 2026). Where the "Test" column names a
@@ -166,7 +189,7 @@ real B&B.
 | 10 | Low | `GET /api/room/{id}` for an unknown id answers 500 instead of 404 (also right after a delete) | `rooms.spec.js` |
 | 11 | Low | Duplicate room names are accepted: two rooms "101" can exist | `rooms.spec.js` |
 | 12 | Low | Validation errors expose Java internals in `errorMessage` (class and method names, stack details) | Noted; tests check the readable `fieldErrors` |
-| 13 | Low | A room created without `features` comes back with `"features": [null]` | To be covered by schema validation |
+| 13 | Low | A room created without `features` comes back with `"features": [null]` | `rooms.spec.js` (found by the room schema) |
 
 Design notes (not bugs, but worth knowing): impossible stays (checkout not after check-in) give
 409 instead of 400; a booking without `depositpaid` is stored as `false`; `fieldErrors` don't
@@ -179,12 +202,15 @@ playwright.config.js     runner settings: projects api + ui, base URL, reporters
 jsconfig.json            type checking for plain JavaScript
 compose.yaml             local copy of the app: 7 services, only the website (port 3003) published
 src/config.js            base URL and the demo admin account
-src/fixtures.js          test fixtures: logged-in admin, API clients, createRoom with cleanup
+src/fixtures.js          test fixtures (logged-in admin, API clients, test data with cleanup) and expect with toMatchSchema
 src/api/auth-client.js   calls to /api/auth (login, validate, logout)
 src/api/room-client.js   calls to /api/room (list, get, create, update, delete)
 src/api/booking-client.js  calls to /api/booking (create, get, list, summary, update, delete)
 src/data/rooms.js        room rules (types, price range) and the faker-based buildRoom()
 src/data/bookings.js     booking rules (name/phone lengths), date helpers, buildBooking()
+src/schemas.js           loads the JSON schemas into ajv, turns errors into readable lines
+src/matchers.js          the custom matcher toMatchSchema
+schemas/                 JSON schemas of the API responses
 tests/api/               API tests (no browser)
 tests/ui/                browser tests
 ```
@@ -192,7 +218,6 @@ tests/ui/                browser tests
 ## What this project will cover next
 
 - BDD: Gherkin feature files run by Playwright (playwright-bdd)
-- JSON schema validation of the API responses
 - End-to-end flows that mix API and UI
 - Load tests with k6
 - GitHub Actions with an HTML test report

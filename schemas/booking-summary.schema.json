@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "booking-summary.schema.json",
+  "title": "Booking summary",
+  "description": "GET /api/booking/summary?roomid={id}, public: dates only, so the website can grey out booked days without exposing guests.",
+  "type": "object",
+  "required": ["bookings"],
+  "additionalProperties": false,
+  "properties": {
+    "bookings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["bookingDates"],
+        "additionalProperties": false,
+        "properties": {
+          "bookingDates": { "$ref": "booking.schema.json#/$defs/bookingDates" }
+        }
+      }
+    }
+  }
+}

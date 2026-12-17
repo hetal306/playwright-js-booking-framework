@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "room-list.schema.json",
+  "title": "Room list",
+  "description": "GET /api/room (public).",
+  "type": "object",
+  "required": ["rooms"],
+  "additionalProperties": false,
+  "properties": {
+    "rooms": { "type": "array", "items": { "$ref": "room.schema.json" } }
+  }
+}

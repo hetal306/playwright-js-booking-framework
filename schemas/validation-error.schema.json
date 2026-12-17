@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "validation-error.schema.json",
+  "title": "Validation error",
+  "description": "Body of a 400 for an invalid room or booking. Other errors (403, 404, 409) have an empty body.",
+  "type": "object",
+  "required": ["error", "errorCode", "errorMessage", "fieldErrors"],
+  "additionalProperties": false,
+  "properties": {
+    "error": { "const": "BAD_REQUEST" },
+    "errorCode": { "const": 400 },
+    "errorMessage": { "type": "string" },
+    "fieldErrors": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

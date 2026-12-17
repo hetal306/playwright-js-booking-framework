@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect } from '../../src/fixtures.js';
 import { buildRoom, ROOM_TYPES, ROOM_PRICE, NO_SUCH_ROOM_ID } from '../../src/data/rooms.js';
+import { schemas } from '../../src/schemas.js';
 
 test.describe('Rooms API: create, read, update, delete', () => {
   test('creates a room and returns it with a new id', async ({ adminRoomClient, createdRoomIds }) => {
@@ -11,6 +12,7 @@ test.describe('Rooms API: create, read, update, delete', () => {
     expect(response.status()).toBe(201);
     const room = await response.json();
     createdRoomIds.push(room.roomid);
+    await expect(response).toMatchSchema(schemas.room);
     expect(room).toEqual({ ...data, roomid: expect.any(Number) });
   });
 
@@ -19,9 +21,12 @@ test.describe('Rooms API: create, read, update, delete', () => {
 
     const response = await roomClient.get(room.roomid);
     expect(response.status()).toBe(200);
+    await expect(response).toMatchSchema(schemas.room);
     expect(await response.json()).toEqual(room);
 
-    expect(await roomClient.listRooms()).toContainEqual(room);
+    const list = await roomClient.list();
+    await expect(list).toMatchSchema(schemas.roomList);
+    expect((await list.json()).rooms).toContainEqual(room);
   });
 
   test('updates every field of a room', async ({ createRoom, adminRoomClient, roomClient }) => {
@@ -31,6 +36,7 @@ test.describe('Rooms API: create, read, update, delete', () => {
     const response = await adminRoomClient.update(room.roomid, changes);
 
     expect(response.status()).toBe(202);
+    await expect(response).toMatchSchema(schemas.room);
     expect(await response.json()).toEqual({ ...changes, roomid: room.roomid });
     expect(await (await roomClient.get(room.roomid)).json()).toEqual({ ...changes, roomid: room.roomid });
   });
@@ -82,6 +88,7 @@ test.describe('Rooms API: invalid values are rejected with 400', () => {
       const response = await adminRoomClient.create(data);
 
       expect(response.status()).toBe(400);
+      await expect(response).toMatchSchema(schemas.validationError);
       expect((await response.json()).fieldErrors).toContain(message);
       expect(await roomClient.listRooms()).not.toContainEqual(expect.objectContaining({ description: data.description }));
     });
@@ -126,5 +133,17 @@ test.describe('Rooms API: known issues', () => {
     }
 
     expect([400, 409]).toContain(response.status());
+  });
+
+  // Found while exploring (Dec 2026): `features` is optional, and a room sent without it comes
+  // back with a list holding one null, which the website would have to render as a feature.
+  test('a room created without features matches the room schema', async ({ adminRoomClient, createdRoomIds }) => {
+    test.fail(true, 'Known issue: a room without features is returned with "features": [null]');
+
+    const response = await adminRoomClient.create(buildRoom({ features: undefined }));
+    expect(response.status()).toBe(201);
+    createdRoomIds.push((await response.json()).roomid);
+
+    await expect(response).toMatchSchema(schemas.room);
   });
 });

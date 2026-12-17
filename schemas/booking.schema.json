@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "booking.schema.json",
+  "title": "Booking",
+  "description": "A stored booking as GET /api/booking/{id} returns it. No email or phone: the booking service only passes them on to the message service.",
+  "type": "object",
+  "required": ["bookingid", "roomid", "firstname", "lastname", "depositpaid", "bookingdates"],
+  "additionalProperties": false,
+  "properties": {
+    "bookingid": { "type": "integer", "minimum": 1 },
+    "roomid": { "type": "integer", "minimum": 1 },
+    "firstname": { "type": "string", "minLength": 3, "maxLength": 18 },
+    "lastname": { "type": "string", "minLength": 3, "maxLength": 30 },
+    "depositpaid": { "type": "boolean" },
+    "bookingdates": { "$ref": "#/$defs/bookingDates" }
+  },
+  "$defs": {
+    "bookingDates": {
+      "type": "object",
+      "required": ["checkin", "checkout"],
+      "additionalProperties": false,
+      "properties": {
+        "checkin": { "type": "string", "format": "date" },
+        "checkout": { "type": "string", "format": "date" }
+      }
+    }
+  }
+}

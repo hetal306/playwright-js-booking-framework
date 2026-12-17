@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "booking-response.schema.json",
+  "title": "Created or updated booking",
+  "description": "POST /api/booking (201) and PUT /api/booking/{id} (200).",
+  "type": "object",
+  "required": ["bookingid", "booking"],
+  "additionalProperties": false,
+  "properties": {
+    "bookingid": { "type": "integer", "minimum": 1 },
+    "booking": { "$ref": "booking.schema.json" }
+  }
+}

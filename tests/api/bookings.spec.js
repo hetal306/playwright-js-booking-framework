@@ -1,6 +1,7 @@
 // @ts-check
 import { test, expect } from '../../src/fixtures.js';
 import { buildBooking, buildContact, NAME_LENGTH, PHONE_LENGTH, NO_SUCH_BOOKING_ID } from '../../src/data/bookings.js';
+import { schemas } from '../../src/schemas.js';
 
 test.describe('Bookings API: create, read, update, delete', () => {
   test('a guest books a room without a token', async ({ createRoom, bookingClient, createdBookingIds }) => {
@@ -12,6 +13,7 @@ test.describe('Bookings API: create, read, update, delete', () => {
     expect(response.status()).toBe(201);
     const body = await response.json();
     createdBookingIds.push(body.bookingid);
+    await expect(response).toMatchSchema(schemas.bookingResponse);
     expect(body).toEqual({ bookingid: expect.any(Number), booking: { ...data, bookingid: body.bookingid } });
   });
 
@@ -21,9 +23,11 @@ test.describe('Bookings API: create, read, update, delete', () => {
 
     const byId = await adminBookingClient.get(booking.bookingid);
     expect(byId.status()).toBe(200);
+    await expect(byId).toMatchSchema(schemas.booking);
     expect(await byId.json()).toEqual(booking);
 
     const list = await adminBookingClient.listForRoom(room.roomid);
+    await expect(list).toMatchSchema(schemas.bookingList);
     expect(await list.json()).toEqual({ bookings: [booking] });
   });
 
@@ -35,6 +39,7 @@ test.describe('Bookings API: create, read, update, delete', () => {
     const response = await adminBookingClient.update(booking.bookingid, changes);
 
     expect(response.status()).toBe(200);
+    await expect(response).toMatchSchema(schemas.bookingResponse);
     expect(await response.json()).toEqual({ bookingid: booking.bookingid, booking: changes });
     expect(await (await adminBookingClient.get(booking.bookingid)).json()).toEqual(changes);
   });
@@ -107,6 +112,7 @@ test.describe('Bookings API: guest details', () => {
       const response = await bookingClient.create({ ...buildBooking(room.roomid), ...overrides });
 
       expect(response.status()).toBe(400);
+      await expect(response).toMatchSchema(schemas.validationError);
       expect((await response.json()).fieldErrors).toContain(message);
       expect(await (await adminBookingClient.listForRoom(room.roomid)).json()).toEqual({ bookings: [] });
     });
@@ -139,6 +145,7 @@ test.describe('Bookings API: access and unknown ids', () => {
     const response = await bookingClient.summaryForRoom(room.roomid);
 
     expect(response.status()).toBe(200);
+    await expect(response).toMatchSchema(schemas.bookingSummary);
     expect(await response.json()).toEqual({ bookings: [{ bookingDates: booking.bookingdates }] });
   });
 });

@@ -1,11 +1,12 @@
 // @ts-check
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect as baseExpect } from '@playwright/test';
 import { AuthClient } from './api/auth-client.js';
 import { RoomClient } from './api/room-client.js';
 import { BookingClient } from './api/booking-client.js';
 import { adminCredentials } from './config.js';
 import { buildRoom } from './data/rooms.js';
 import { buildBooking } from './data/bookings.js';
+import { schemaMatchers } from './matchers.js';
 
 /** @typedef {import('@playwright/test').APIRequestContext} APIRequestContext */
 /** @typedef {import('@playwright/test').PlaywrightTestArgs & import('@playwright/test').PlaywrightTestOptions} BuiltInTestFixtures */
@@ -140,4 +141,4 @@ const apiFixtures = {
 };
 
 export const test = base.extend(apiFixtures);
-export { expect };
+export const expect = baseExpect.extend(schemaMatchers);

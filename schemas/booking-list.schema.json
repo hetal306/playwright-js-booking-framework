@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "booking-list.schema.json",
+  "title": "Booking list",
+  "description": "GET /api/booking?roomid={id} (admin).",
+  "type": "object",
+  "required": ["bookings"],
+  "additionalProperties": false,
+  "properties": {
+    "bookings": { "type": "array", "items": { "$ref": "booking.schema.json" } }
+  }
+}

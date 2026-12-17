@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "room.schema.json",
+  "title": "Room",
+  "description": "A room as GET /api/room/{id}, POST /api/room and PUT /api/room/{id} return it.",
+  "type": "object",
+  "required": ["roomid", "roomName", "type", "accessible", "image", "description", "features", "roomPrice"],
+  "additionalProperties": false,
+  "properties": {
+    "roomid": { "type": "integer", "minimum": 1 },
+    "roomName": { "type": "string", "minLength": 1 },
+    "type": { "type": "string", "enum": ["Single", "Double", "Twin", "Family", "Suite"] },
+    "accessible": { "type": "boolean" },
+    "image": { "type": "string" },
+    "description": { "type": "string" },
+    "features": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "roomPrice": { "type": "integer", "minimum": 1, "maximum": 999 }
+  }
+}

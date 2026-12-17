@@ -118,16 +118,40 @@ Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branc
   `createRoom({ type: "Penthouse" })` → TS2322 (RoomType union).
   Suite: 39 tests (37 api on 1 worker + 2 ui), ~5 s, 3 green runs in a row, no leftovers.
 
+- Step 5 done (16 Dec 2026): `src/data/bookings.js`: `NO_SUCH_BOOKING_ID`, `NAME_LENGTH`
+  (first 3–18, last 3–30), `PHONE_LENGTH` (11–21), typedefs `BookingDates`/`BookingData`/`Booking`,
+  `addDays`, `today` (UTC), `futureStay()` (check-in +30..300 days, 1–7 nights),
+  `buildBooking(roomid, overrides)` (no email/phone by default), `buildContact()` (example.com
+  email + 11-digit phone). `src/api/booking-client.js`: `BookingClient` (create, get, listForRoom,
+  summaryForRoom, update, delete; roomId may be a string for the SQL injection test).
+  Fixtures added: `bookingClient` (anonymous, enough to create), `adminBookingClient`,
+  `createdBookingIds` (teardown deletes, 202/404 OK), `createBooking(roomid, overrides)` (as guest,
+  expects 201, returns `booking`), `deleteMessagesFrom(guestName)` (teardown deletes admin messages
+  named "First Last"; needed when email+phone are sent).
+  `tests/api/bookings.spec.js` (26): guest create 201 `{bookingid, booking}`; admin read by id +
+  list for room; update guest+dates (bookingid in body) 200 + read back; delete 202 → 404 → 404;
+  email+phone → message in admin inbox (`expect.poll`), booking response has no email/phone;
+  6 accepted boundaries (names 3/18/3/30, phone 11/21); 10 rejected inputs → 400 + fieldErrors +
+  nothing stored; no token → read/update/delete 403 + unchanged; unknown id 404 ×3; public summary
+  = dates only. Known issues: SQL injection in summary, room delete leaves bookings.
+  `tests/api/booking-dates.spec.js` (17): existing stay day 0–2; 5 clashes → 409; starts on
+  checkout day / a week earlier → 201; same dates other room → 201; checkout = check-in or before →
+  409; dd/MM/yyyy or 30 Feb → 400; nothing stored. Known issues: back-to-back before rejected,
+  update without bookingid self-conflict, past stay accepted, unknown room accepted, no dates 500.
+  Make-it-fail: update without bookingid → 409; booking cleanup off → 28 bookings left; message
+  cleanup off → 3 messages left; overlap moved 1 day → 409; `buildBooking("5")` → TS2345.
+  Suite: 82 tests (80 api + 2 ui), ~14 s, no leftovers (3 rooms, 3 bookings, 1 message).
+
 Code layout: `src/` framework code (config, fixtures, API clients in `src/api/`, test data in
 `src/data/`), `tests/api/` API tests, `tests/ui/` browser tests.
 
-## NEXT STEP: Step 5 — Bookings CRUD + negative tests
+## NEXT STEP: Step 6 — JSON schema validation
 
-Explore the booking service first (source + curl): fields (`roomid`, `firstname`, `lastname`,
-`depositpaid`, `bookingdates.checkin/checkout` as yyyy-MM-dd, email/phone?), validation, overlapping
-dates, who may read/change (guest booking without token vs admin). `BookingClient`,
-`buildBooking()` with faker (future dates, unique per test room), cleanup fixture like rooms.
-Each booking test creates its own room (`createRoom`) so dates never clash with other tests.
+Install ajv + ajv-formats (check latest versions); JSON schemas for room, room list, booking,
+created booking, booking list, summary, error body (`schemas/` folder, draft 2020-12);
+`toMatchSchema` custom matcher via `expect.extend` (readable error: path + message), typed in JSDoc;
+use it in the existing tests where responses are read. Expect the schema to catch
+`"features": [null]` (finding 13): pin with `test.fail()`. Make-it-fail: break a schema field type.
 
 ## Roadmap
 
@@ -138,7 +162,7 @@ Each booking test creates its own room (`createRoom`) so dates never clash with 
 | 2 | Local Docker copy (`compose.yaml`), `BASE_URL` switches local/public — **done** |
 | 3 | API client + auth (request fixture, demo admin login, 401/403) — **done** |
 | 4 | Rooms CRUD API tests, faker data builders, cleanup — **done** |
-| 5 | Bookings CRUD + negative tests |
+| 5 | Bookings CRUD + negative tests — **done** |
 | 6 | JSON schema validation with ajv, custom `toMatchSchema` matcher |
 | 7 | BDD setup with playwright-bdd, first feature "Guest books a room", page objects |
 | 8 | More features: admin rooms, contact form, Scenario Outline, tags |
@@ -194,6 +218,17 @@ Each booking test creates its own room (`createRoom`) so dates never clash with 
   pinned with `test.fail()` (would be flaky); API project runs on 1 worker; measure it in k6.
   Keep in mind for Step 9: UI tests that create rooms through the API run in the `ui` project,
   in parallel with the `api` worker.
+- **SQL injection** (BookingDB, Dec 2026): `queryBookingsById` and `queryBookingSummariesById` use
+  `"SELECT * FROM BOOKINGS WHERE roomid = " + roomid`. Public `/api/booking/summary?roomid=1 OR 1=1`
+  returns all bookings' dates; `roomid=abc` → 500. Only ever probe this on the LOCAL copy.
+- Booking API facts: create needs NO token, 201 `{bookingid, booking}` (no email/phone stored; with
+  both, the booking service posts message "You have a new booking!" named "First Last" to the
+  message service). Read/list/update/delete need the token. Update 200 (not 202), delete 202,
+  unknown id 404 (handled, unlike rooms). Conflicts AND impossible dates → 409; unreadable dates → 400;
+  missing `bookingdates` → 500; missing `depositpaid` → false. Conflict check moves the new check-in
+  +1 day: back-to-back AFTER ok, BEFORE rejected. Update's conflict check uses the body's
+  `bookingid` (send it). No room-exists check, no past-date check. Same LAST_INSERT_ID race as rooms.
+  Deleting a room leaves its bookings (orphans).
 - Room API facts: create 201 + room, update 202 + room, delete 202 (no body), unknown id on
   update/delete 404 but on GET **500** (`query()` reads a row that isn't there). Validation runs
   BEFORE the token check (invalid body without token → 400). Error body: `error`, `errorCode`,

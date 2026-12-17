@@ -2,14 +2,18 @@
 import { test as base, expect } from '@playwright/test';
 import { AuthClient } from './api/auth-client.js';
 import { RoomClient } from './api/room-client.js';
+import { BookingClient } from './api/booking-client.js';
 import { adminCredentials } from './config.js';
 import { buildRoom } from './data/rooms.js';
+import { buildBooking } from './data/bookings.js';
 
 /** @typedef {import('@playwright/test').APIRequestContext} APIRequestContext */
 /** @typedef {import('@playwright/test').PlaywrightTestArgs & import('@playwright/test').PlaywrightTestOptions} BuiltInTestFixtures */
 /** @typedef {import('@playwright/test').PlaywrightWorkerArgs & import('@playwright/test').PlaywrightWorkerOptions} BuiltInWorkerFixtures */
 /** @typedef {import('./data/rooms.js').RoomData} RoomData */
 /** @typedef {import('./data/rooms.js').Room} Room */
+/** @typedef {import('./data/bookings.js').BookingData} BookingData */
+/** @typedef {import('./data/bookings.js').Booking} Booking */
 
 /**
  * @typedef {object} ApiFixtures
@@ -21,6 +25,13 @@ import { buildRoom } from './data/rooms.js';
  * @property {number[]} createdRoomIds rooms deleted after the test; push ids of rooms created by hand
  * @property {(overrides?: Partial<RoomData>) => Promise<Room>} createRoom
  *   creates a valid room (random data + overrides) as admin; deleted after the test
+ * @property {BookingClient} bookingClient booking service, not logged in (enough to create)
+ * @property {BookingClient} adminBookingClient booking service as admin
+ * @property {number[]} createdBookingIds bookings deleted after the test; push ids of bookings created by hand
+ * @property {(roomid: number, overrides?: Partial<BookingData>) => Promise<Booking>} createBooking
+ *   creates a valid booking (random guest, future stay + overrides) as a guest; deleted after the test
+ * @property {(guestName: string) => void} deleteMessagesFrom
+ *   after the test, deletes the admin messages from this guest ("Firstname Lastname")
  */
 
 /** @type {import('@playwright/test').Fixtures<ApiFixtures, {}, BuiltInTestFixtures, BuiltInWorkerFixtures>} */
@@ -81,6 +92,50 @@ const apiFixtures = {
       createdRoomIds.push(room.roomid);
       return room;
     });
+  },
+
+  bookingClient: async ({ request }, use) => {
+    await use(new BookingClient(request));
+  },
+
+  adminBookingClient: async ({ adminRequest }, use) => {
+    await use(new BookingClient(adminRequest));
+  },
+
+  createdBookingIds: async ({ adminBookingClient }, use) => {
+    /** @type {number[]} */
+    const ids = [];
+    await use(ids);
+    for (const id of ids) {
+      const response = await adminBookingClient.delete(id);
+      if (![202, 404].includes(response.status())) {
+        console.warn(`Cleanup: deleting booking ${id} returned HTTP ${response.status()}`);
+      }
+    }
+  },
+
+  createBooking: async ({ bookingClient, createdBookingIds }, use) => {
+    await use(async (roomid, overrides) => {
+      const response = await bookingClient.create(buildBooking(roomid, overrides));
+      expect(response.status(), 'booking created').toBe(201);
+      const { booking } = await response.json();
+      createdBookingIds.push(booking.bookingid);
+      return booking;
+    });
+  },
+
+  // A booking with email and phone makes the booking service post a message to the admin inbox.
+  deleteMessagesFrom: async ({ adminRequest }, use) => {
+    /** @type {string[]} */
+    const guestNames = [];
+    await use((guestName) => {
+      guestNames.push(guestName);
+    });
+    if (guestNames.length === 0) return;
+    const { messages } = await (await adminRequest.get('/api/message')).json();
+    for (const message of messages.filter((/** @type {{ name: string }} */ m) => guestNames.includes(m.name))) {
+      await adminRequest.delete(`/api/message/${message.id}`);
+    }
   },
 };
 

@@ -1,5 +1,7 @@
 # Playwright JS Booking Framework
 
+[![Tests](https://github.com/hetal306/playwright-js-booking-framework/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/hetal306/playwright-js-booking-framework/actions/workflows/tests.yml)
+
 Test automation in **Playwright + JavaScript** for the
 [Restful Booker Platform](https://github.com/mwinteringham/restful-booker-platform),
 a hotel booking practice app with a website, an admin area and a REST API
@@ -60,6 +62,8 @@ a hotel booking practice app with a website, an admin area and a REST API
 - Plain JavaScript with `// @ts-check` + JSDoc: `npm run typecheck` reports type mistakes
   without converting the project to TypeScript.
 - HTML report, plus trace and screenshot for failed tests.
+- **GitHub Actions**: every push starts the whole app in Docker on the runner and runs the
+  typecheck and all tests (see [Continuous integration](#continuous-integration)).
 - The whole app in Docker on your machine (`compose.yaml`), started with one command that waits
   until every service is healthy.
 
@@ -295,7 +299,25 @@ at the same moment (finding 3). Measured while building the end-to-end flows:
 - Result: the full suite in about 25 seconds instead of 35, green 8 runs in a row.
 
 With dependencies, `npx playwright test --project=bdd` runs the API tests first; add
-`--no-deps` to skip them (the `test:bdd`, `test:smoke` and `test:e2e` scripts do).
+`--no-deps` to skip them (the `test:bdd`, `test:smoke` and `test:e2e` scripts do). And when an
+API test fails, the BDD and end-to-end tests don't run: the summary lists them as "did not run".
+
+## Continuous integration
+
+`.github/workflows/tests.yml` runs on every push to any branch, and by hand from the Actions tab
+("Run workflow"):
+
+1. Install the exact package versions (`npm ci`) and check types.
+2. Install Chromium.
+3. Start the app from the same `compose.yaml` as on your machine and wait until every service
+   is healthy.
+4. Run all tests. A failed test gets one retry; if that passes, the report calls it "flaky". A
+   forgotten `test.only` fails the run.
+5. Keep the HTML report, also when tests failed; on a failure the app's logs are printed too.
+
+To read a report: open the run in the Actions tab, download the artifact `playwright-report`
+(kept for 14 days, needs a GitHub login), unzip it and run
+`npx playwright show-report <folder>`. Failed tests are also marked on the run's page.
 
 ## Findings
 
@@ -356,12 +378,12 @@ features/steps/          step definitions per area and the BDD fixtures (page ob
 tests/api/               API tests (no browser)
 tests/e2e/               end-to-end flows across API and website
 tests/ui/                browser tests
+.github/workflows/tests.yml  CI: app in Docker, typecheck, all tests, HTML report
 ```
 
 ## What this project will cover next
 
 - Load tests with k6
-- GitHub Actions with an HTML test report
 
 ## Requirements
 

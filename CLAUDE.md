@@ -55,7 +55,7 @@ parallel runs, traces and the HTML report work without extra glue.
 ## Current state
 
 Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branch `main`, pushed
-16 Dec 2026). No CI yet (Step 10).
+16 Dec 2026). CI: `.github/workflows/tests.yml` (Step 10).
 
 - Step 0 done (16 Dec 2026): git repo (branch `main`, identity set for this repo only),
   `.gitignore`, `.nvmrc`, `package.json` (ES modules), MIT `LICENSE`, `CLAUDE.md`,
@@ -224,19 +224,34 @@ Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branc
   message never opened → poll "read" false after 5 s.
   Suite: 107 tests (81 api + 20 bdd + 4 e2e + 2 ui), ~25 s (was 35), 8 green runs in a row.
 
+- Step 10 (22 Dec 2026), workflow written and rehearsed locally, **first run on GitHub still to be
+  confirmed**: `.github/workflows/tests.yml` ("Tests"): on `push` (all branches; covers PRs from
+  this repo) + `workflow_dispatch`; `contents: read`; concurrency cancels older runs of a branch;
+  `ubuntu-latest` (= 26.04), timeout 20 min; checkout v7, setup-node v7 (`.nvmrc`, npm cache),
+  `npm ci`, typecheck, `playwright install --with-deps --only-shell chromium`, `app:up`,
+  `npm test`; on failure `docker compose logs --no-color --tail 200` (`app:logs` follows and would
+  hang); upload-artifact v7 `playwright-report` if not cancelled, 14 days. No `app:down`: the
+  runner is thrown away. `playwright.config.js`: `github` reporter added when `CI` is set.
+  Rehearsal: clean copy of the git files, `npm ci`, fresh app, `CI=1 TZ=UTC`, 2 workers → 107
+  passed in 48 s. Make-it-fail (CI mode, exit 1 each): wrong h1 → fails after retry, `::error`
+  annotation, report there; one API test wrong → 24 bdd/e2e tests "did not run" (dependency);
+  `test.only` → forbidOnly; `page.goto(123)` → TS2345, no report.
+
 Code layout: `src/` framework code (config, fixtures, matchers, schema loader, API clients in
 `src/api/`, test data in `src/data/`, page objects in `src/pages/`), `schemas/` JSON schemas,
 `features/` Gherkin + `features/steps/` step definitions and BDD fixtures, `tests/api/` API tests,
-`tests/e2e/` API + UI flows, `tests/ui/` browser tests.
+`tests/e2e/` API + UI flows, `tests/ui/` browser tests, `.github/workflows/` CI.
 
-## NEXT STEP: Step 10 — GitHub Actions
+## NEXT STEP: finish Step 10, then Step 11 — k6 smoke test
 
-Workflow on push/PR: checkout, Node from `.nvmrc`, `npm ci`, Playwright Chromium (with deps),
-start the app with `npm run app:up` (amd64 images run natively on the ubuntu runner; still give
-the health wait enough time), `npm run typecheck`, `npm test` (CI: `forbidOnly`, 1 retry),
-upload `playwright-report/` as an artifact (always, also on failure), `npm run app:down` at the
-end. Check the latest versions of the actions online. Make-it-fail: a failing test turns the run
-red and the report artifact is still there. README: badge + how to get the report.
+Finish Step 10: after the push, check the run on GitHub (green, 107 tests, artifact opens), then
+a failing test on a throwaway branch (red, artifact still there), note the run time here and mark
+the step done.
+
+Step 11: k6 v2 (check the version online; Homebrew locally, official action in CI). Smoke test of
+the read-only API: 1 virtual user, about 30 s, checks + thresholds, against the local copy and the
+public site (`BASE_URL`); no writes on the public site. Run it in CI against the Docker copy.
+README: k6 compared with JMeter (thread group = VUs, assertions = checks, thresholds).
 
 ## Roadmap
 
@@ -252,7 +267,7 @@ red and the report artifact is still there. README: badge + how to get the repor
 | 7 | BDD setup with playwright-bdd, first feature "Guest books a room", page objects — **done** |
 | 8 | More features: admin rooms, contact form, Scenario Outline, tags — **done** |
 | 9 | API + UI end-to-end flows — **done** |
-| 10 | GitHub Actions: Docker app, typecheck, tests, HTML report artifact |
+| 10 | GitHub Actions: Docker app, typecheck, tests, HTML report artifact — **written, first run pending** |
 | 11 | k6 smoke test (public + local), CI; JMeter comparison |
 | 12 | k6 load test with stages and thresholds (local Docker only) |
 | 13 | README polish, screenshots, final green CI |
@@ -313,8 +328,7 @@ red and the report artifact is still there. README: badge + how to get the repor
   `GET /api/branding` public; `PUT` (token) 202 but rejects relative `logoUrl` — the default
   `/images/rbp-logo.jpg` — with 400 "Url should be a correct url format" (finding 18). The website
   fetches branding in the browser via `/ui-api/branding`, which caches it 60 s
-  (`revalidate: 60, tags: ["branding"]`): API changes appear only after that. Local data now has an
-  absolute logoUrl `http://localhost:3003/images/rbp-logo.jpg` until `app:down` + `app:up`.
+  (`revalidate: 60, tags: ["branding"]`): API changes appear only after that.
 - Home page room cards (`#rooms .room-card`) show the room **type** ("Single") as heading, not
   the `roomName` from the API ("101"). Every card image has alt text "Single Room" (site bug).
 - Prices on the website are in £ (`£100 per night`); the API returns a plain number (`roomPrice`).

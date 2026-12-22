@@ -1,0 +1,57 @@
+name: Tests
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a run that is still going.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: API, BDD, E2E and UI tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      # Before the slow steps: a type error fails the run within a minute.
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Start the Restful Booker Platform
+        run: npm run app:up
+
+      - name: Run all tests
+        run: npm test
+
+      - name: Show the app's logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+
+      # Also after failed tests: that is when the report, traces and screenshots are needed.
+      - name: Upload the HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          # No report exists when the run stopped before the tests.
+          if-no-files-found: ignore
+          retention-days: 14

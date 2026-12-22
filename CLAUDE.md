@@ -224,8 +224,7 @@ Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branc
   message never opened → poll "read" false after 5 s.
   Suite: 107 tests (81 api + 20 bdd + 4 e2e + 2 ui), ~25 s (was 35), 8 green runs in a row.
 
-- Step 10 (22 Dec 2026), workflow written and rehearsed locally, **first run on GitHub still to be
-  confirmed**: `.github/workflows/tests.yml` ("Tests"): on `push` (all branches; covers PRs from
+- Step 10 done (22 Dec 2026): `.github/workflows/tests.yml` ("Tests"): on `push` (all branches; covers PRs from
   this repo) + `workflow_dispatch`; `contents: read`; concurrency cancels older runs of a branch;
   `ubuntu-latest` (= 26.04), timeout 20 min; checkout v7, setup-node v7 (`.nvmrc`, npm cache),
   `npm ci`, typecheck, `playwright install --with-deps --only-shell chromium`, `app:up`,
@@ -236,19 +235,18 @@ Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branc
   passed in 48 s. Make-it-fail (CI mode, exit 1 each): wrong h1 → fails after retry, `::error`
   annotation, report there; one API test wrong → 24 bdd/e2e tests "did not run" (dependency);
   `test.only` → forbidOnly; `page.goto(123)` → TS2345, no report.
+  On GitHub: first run green, 107 passed (tests 33 s, app start with image download 68 s, whole
+  run ~2.5 min); throwaway branch with a wrong h1 → red, 1 failed / 106 passed, app logs printed,
+  report uploaded (5.7 MB with trace + screenshot, 0.3 MB when green), `main` badge still passing.
 
 Code layout: `src/` framework code (config, fixtures, matchers, schema loader, API clients in
 `src/api/`, test data in `src/data/`, page objects in `src/pages/`), `schemas/` JSON schemas,
 `features/` Gherkin + `features/steps/` step definitions and BDD fixtures, `tests/api/` API tests,
 `tests/e2e/` API + UI flows, `tests/ui/` browser tests, `.github/workflows/` CI.
 
-## NEXT STEP: finish Step 10, then Step 11 — k6 smoke test
+## NEXT STEP: Step 11 — k6 smoke test
 
-Finish Step 10: after the push, check the run on GitHub (green, 107 tests, artifact opens), then
-a failing test on a throwaway branch (red, artifact still there), note the run time here and mark
-the step done.
-
-Step 11: k6 v2 (check the version online; Homebrew locally, official action in CI). Smoke test of
+k6 v2 (check the version online; Homebrew locally, official action in CI). Smoke test of
 the read-only API: 1 virtual user, about 30 s, checks + thresholds, against the local copy and the
 public site (`BASE_URL`); no writes on the public site. Run it in CI against the Docker copy.
 README: k6 compared with JMeter (thread group = VUs, assertions = checks, thresholds).
@@ -267,7 +265,7 @@ README: k6 compared with JMeter (thread group = VUs, assertions = checks, thresh
 | 7 | BDD setup with playwright-bdd, first feature "Guest books a room", page objects — **done** |
 | 8 | More features: admin rooms, contact form, Scenario Outline, tags — **done** |
 | 9 | API + UI end-to-end flows — **done** |
-| 10 | GitHub Actions: Docker app, typecheck, tests, HTML report artifact — **written, first run pending** |
+| 10 | GitHub Actions: Docker app, typecheck, tests, HTML report artifact — **done** |
 | 11 | k6 smoke test (public + local), CI; JMeter comparison |
 | 12 | k6 load test with stages and thresholds (local Docker only) |
 | 13 | README polish, screenshots, final green CI |

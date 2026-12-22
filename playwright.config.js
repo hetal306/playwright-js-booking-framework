@@ -27,7 +27,11 @@ export default defineConfig({
       testDir: './tests/api',
       // The room service creates a room in two steps (INSERT, then SELECT LAST_INSERT_ID()) on one
       // shared DB connection: two rooms created at the same time can both get the newer room back.
-      // One worker keeps API tests from creating rooms in parallel (README, "Findings").
+      // The booking service has the same race. API tests create data within milliseconds of each
+      // other, so they run one at a time, and the browser projects that create data (bdd, e2e)
+      // only start once they are done: with both running side by side, about one run in four got
+      // a wrong answer. Browser workers all start at once and can collide too: createRoom and
+      // createBooking then use the record they really created and note it in the report.
       workers: 1,
     },
     {
@@ -35,13 +39,18 @@ export default defineConfig({
       testDir: './tests/ui',
       use: { ...devices['Desktop Chrome'] },
     },
+    // `--project=bdd` or `e2e` also runs the api project first; the npm scripts add `--no-deps`.
     {
       name: 'bdd',
       testDir: bddTestDir,
       use: { ...devices['Desktop Chrome'] },
-      // Every scenario creates a room (same race as above); one at a time here as well, so at
-      // most two rooms are created at once (one from the api project).
-      workers: 1,
+      dependencies: ['api'],
+    },
+    {
+      name: 'e2e',
+      testDir: './tests/e2e',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['api'],
     },
   ],
 });

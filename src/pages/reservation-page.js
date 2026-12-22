@@ -1,4 +1,5 @@
 // @ts-check
+import { Calendar } from './calendar.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 /** @typedef {import('../data/bookings.js').BookingDates} BookingDates */
@@ -13,6 +14,9 @@ export class ReservationPage {
   constructor(page) {
     this.page = page;
     this.bookingPanel = page.locator('.booking-card');
+    // Booked days show as "Unavailable" (from the public /api/report/room/{id}), the guest's own
+    // dates as "Selected".
+    this.calendar = new Calendar(this.bookingPanel);
     // "£120" and "per night" are two spans side by side.
     this.nightlyPrice = this.bookingPanel.getByText('per night', { exact: true }).locator('..').locator('span').first();
     this.reserveButton = this.bookingPanel.getByRole('button', { name: 'Reserve Now' });

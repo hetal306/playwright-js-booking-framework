@@ -201,21 +201,42 @@ Repo: https://github.com/hetal306/playwright-js-booking-framework (public, branc
   "wrong phone" row → fails, created message still cleaned up; tag filter: @smoke 4, @admin 10,
   @guest 10. Suite: 103 tests (81 api + 20 bdd + 2 ui), ~35 s (bdd on 1 worker), 3 green runs.
 
+- Step 9 done (17 Dec 2026): project `e2e` (`tests/e2e`, Desktop Chrome), script `test:e2e`.
+  `tests/e2e/booking-journey.spec.js` (3) with `test.step`: guest books on the website → API
+  (schema) → admin room details row (price = nights × room price) → admin report calendar
+  ("First Last - Room: <name>"); admin edits names+dates in place and deletes → API 200 body /
+  404; API booking → public `/api/report/room/{id}` ("Unavailable", dates only) → guest calendar.
+  `tests/e2e/messages.spec.js` (1): message via API unread → admin opens it in the inbox →
+  `expect.poll` read true. New: `src/api/message-client.js`, fixtures `messageClient`, `adminPage`
+  (own browser context with the token cookie, next to `page`); page objects `calendar.js`
+  (react-big-calendar: `showMonthOf`, `event(title)`), `admin-report-page.js`, `date-field.js`
+  (`fillDateField`, shared by home page and admin booking edit), `AdminRoomPage.booking/
+  editBooking/deleteBooking`, `ReservationPage.calendar`.
+  **Race measured and handled**: api + bdd(4 workers): 1 wrong answer in 3 full runs; api + bdd +
+  e2e (1 worker each): 1 in 5 (booking service too). Fix: `bdd` and `e2e` have
+  `dependencies: ['api']` (start after api; `ui` has none, it's read-only and used for the public
+  site), browser projects fully parallel; `createRoom`/`createBooking` detect a wrong answer and
+  look up their own record (room by unique name, booking by room + names), `noteRace` adds a
+  report annotation + console.warn. Narrow scripts use `--no-deps`. Forced recovery path (every
+  answer treated as wrong): 24 browser tests pass, 12 notes, no leftovers.
+  Branding not tested (see Gotchas). Make-it-fail: admin price for 4 nights → "380" vs "285"; edit
+  never confirmed → edited row not found; calendar left on the current month → no "Unavailable";
+  message never opened → poll "read" false after 5 s.
+  Suite: 107 tests (81 api + 20 bdd + 4 e2e + 2 ui), ~25 s (was 35), 8 green runs in a row.
+
 Code layout: `src/` framework code (config, fixtures, matchers, schema loader, API clients in
 `src/api/`, test data in `src/data/`, page objects in `src/pages/`), `schemas/` JSON schemas,
 `features/` Gherkin + `features/steps/` step definitions and BDD fixtures, `tests/api/` API tests,
-`tests/ui/` browser tests.
+`tests/e2e/` API + UI flows, `tests/ui/` browser tests.
 
-## NEXT STEP: Step 9 — API + UI end-to-end flows
+## NEXT STEP: Step 10 — GitHub Actions
 
-Plain Playwright specs in `tests/e2e/` (new project `e2e`, Desktop Chrome) for flows that cross
-API and UI in both directions, which the BDD features don't cover yet. Ideas to explore first:
-a booking made on the website shows up in the admin room details (booking list under the room)
-and in the admin report calendar (`/admin/report`); the admin edits/deletes a booking in the UI →
-API shows it; a booking with email+phone raises the unread badge in the admin nav; branding
-changed through the API (`/api/branding`) appears on the home page — global data: local only,
-restore it after the test. Decide whether the bdd/e2e projects can run with more than 1 worker
-(room race: measure, or create rooms in a worker-scoped fixture). Make-it-fail per flow.
+Workflow on push/PR: checkout, Node from `.nvmrc`, `npm ci`, Playwright Chromium (with deps),
+start the app with `npm run app:up` (amd64 images run natively on the ubuntu runner; still give
+the health wait enough time), `npm run typecheck`, `npm test` (CI: `forbidOnly`, 1 retry),
+upload `playwright-report/` as an artifact (always, also on failure), `npm run app:down` at the
+end. Check the latest versions of the actions online. Make-it-fail: a failing test turns the run
+red and the report artifact is still there. README: badge + how to get the report.
 
 ## Roadmap
 
@@ -230,7 +251,7 @@ restore it after the test. Decide whether the bdd/e2e projects can run with more
 | 6 | JSON schema validation with ajv, custom `toMatchSchema` matcher — **done** |
 | 7 | BDD setup with playwright-bdd, first feature "Guest books a room", page objects — **done** |
 | 8 | More features: admin rooms, contact form, Scenario Outline, tags — **done** |
-| 9 | API + UI end-to-end flows |
+| 9 | API + UI end-to-end flows — **done** |
 | 10 | GitHub Actions: Docker app, typecheck, tests, HTML report artifact |
 | 11 | k6 smoke test (public + local), CI; JMeter comparison |
 | 12 | k6 load test with stages and thresholds (local Docker only) |
@@ -281,6 +302,19 @@ restore it after the test. Decide whether the bdd/e2e projects can run with more
   Message rules: name not blank (1 letter ok), email well-formed, phone 11–21, subject 5–100,
   message 20–2000. Inbox `/admin/message`: rows `#message<n>` (name, subject), click opens a
   `role=dialog` with name, phone, email, subject, text and marks it read (nav badge = unread).
+- **Admin bookings, report, branding (Step 9)**: `/admin/room/{id}` lists the room's bookings as
+  `.detail` rows (`<p>` first, last, price = nights × room price without fees, deposit, check-in,
+  check-out) with `.bookingEdit` (pencil) and `.bookingDelete` (bin); edit mode: inputs
+  `name=firstname`/`lastname` + two unnamed date pickers (dd/MM/yyyy), `.confirmBookingEdit` /
+  `.exitBookingEdit`; it sends PUT with `bookingid`. `/admin/report` = react-big-calendar
+  (`.rbc-toolbar-label` "January 2027", "Next" button, `.rbc-event` titled "First Last - Room:
+  <roomName>", from `GET /api/report` with token). The reservation page's calendar uses public
+  `GET /api/report/room/{id}` → `{report:[{start,end,title:"Unavailable"}]}`. Branding:
+  `GET /api/branding` public; `PUT` (token) 202 but rejects relative `logoUrl` — the default
+  `/images/rbp-logo.jpg` — with 400 "Url should be a correct url format" (finding 18). The website
+  fetches branding in the browser via `/ui-api/branding`, which caches it 60 s
+  (`revalidate: 60, tags: ["branding"]`): API changes appear only after that. Local data now has an
+  absolute logoUrl `http://localhost:3003/images/rbp-logo.jpg` until `app:down` + `app:up`.
 - Home page room cards (`#rooms .room-card`) show the room **type** ("Single") as heading, not
   the `roomName` from the API ("101"). Every card image has alt text "Single Room" (site bug).
 - Prices on the website are in £ (`£100 per night`); the API returns a plain number (`roomPrice`).
@@ -306,8 +340,9 @@ restore it after the test. Decide whether the bdd/e2e projects can run with more
   types/prices and cleanup deleting the wrong room (leftover `QA-` rooms). Bursts of 10 parallel
   creates: wrong room in 3 of 5 bursts, none once the JVM was warm; bursts of 5: none. So NOT
   pinned with `test.fail()` (would be flaky); API project runs on 1 worker; measure it in k6.
-  Keep in mind for Step 9: UI tests that create rooms through the API run in the `ui` project,
-  in parallel with the `api` worker.
+  Step 9: also hits parallel BROWSER workers (they all start at once) and the booking service;
+  handled by project dependencies + recovery in createRoom/createBooking (see Step 9 entry).
+  `--project=bdd`/`e2e` also runs `api` (dependency) unless `--no-deps`.
 - **SQL injection** (BookingDB, Dec 2026): `queryBookingsById` and `queryBookingSummariesById` use
   `"SELECT * FROM BOOKINGS WHERE roomid = " + roomid`. Public `/api/booking/summary?roomid=1 OR 1=1`
   returns all bookings' dates; `roomid=abc` → 500. Only ever probe this on the LOCAL copy.
@@ -337,6 +372,7 @@ npm test                     # all tests (api + ui) against the local copy
 npm run test:api             # API tests only
 npm run test:bdd             # generate (bddgen) and run the BDD scenarios
 npm run test:smoke           # only scenarios tagged @smoke
+npm run test:e2e             # API + UI flows (--no-deps: without the api project)
 npm run test:public          # UI tests against the public demo
 npm run test:ui              # Playwright UI mode
 npm run report               # open last HTML report

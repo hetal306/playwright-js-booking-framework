@@ -6,8 +6,8 @@ a hotel booking practice app with a website, an admin area and a REST API
 ([public demo](https://automationintesting.online)).
 
 > **Status: in progress.** 81 API tests (auth, rooms, bookings, response schemas), 20 BDD
-> scenarios in 3 features and 2 UI tests, running against a local Docker copy of the app; 17 bugs
-> found so far (see [Findings](#findings)).
+> scenarios in 3 features, 4 end-to-end flows across API and UI, and 2 UI tests, running against a
+> local Docker copy of the app; 18 bugs found so far (see [Findings](#findings)).
 > This README grows with each step and describes only what already works.
 
 ## What works today
@@ -22,8 +22,13 @@ a hotel booking practice app with a website, an admin area and a REST API
   - *Guest contacts the B&B*: a message sent on the home page and read by the admin in the
     inbox; five invalid inputs (Scenario Outline).
   - Tags `@guest`, `@admin` and `@smoke` (4 key scenarios, `npm run test:smoke`).
-- **Page objects** for the home page, reservation page, contact form and the admin pages (login,
-  rooms, room details, messages), used by the step definitions.
+- **End-to-end flows across API and UI** (4, see [End-to-end flows](#end-to-end-flows)): a
+  booking made on the website is checked in the API, under the room in the admin pages and in the
+  admin report calendar; the admin edits and deletes a booking in the browser and the API follows;
+  API bookings show as "Unavailable" in the guest's calendar; opening a message in the admin inbox
+  marks it as read in the API.
+- **Page objects** for the home page, reservation page, contact form, the calendar and the admin
+  pages (login, rooms, room details with its bookings, report, messages).
 - **API tests for authentication** (14): login with the demo admin, rejected credentials,
   malformed requests, token validation, logout, and which endpoints need a token.
 - **API tests for rooms** (24): create, read, update, delete; every room type and the price
@@ -36,8 +41,9 @@ a hotel booking practice app with a website, an admin area and a REST API
 - **JSON schema validation** of every response body the tests read: rooms, room list, bookings,
   booking list, the public summary and validation errors, with a custom matcher
   `await expect(response).toMatchSchema(schemas.room)` (see [Response schemas](#response-schemas)).
-- API tests use Playwright's built-in HTTP client, no browser. They run one at a time because of
-  a race condition in the app (see Findings).
+- API tests use Playwright's built-in HTTP client, no browser. They run one at a time, before the
+  browser tests that create data, because of a race condition in the app (see
+  [Running in parallel](#running-in-parallel-and-the-race-condition)).
 - **Generated test data** with [faker](https://fakerjs.dev): `buildRoom()` makes a valid room with
   random values; a test overrides only what it is about, e.g. `buildRoom({ roomPrice: 999 })`.
   Test rooms are named `QA-XXXXXX`, so they are easy to spot. `buildBooking(roomId)` makes a guest
@@ -45,7 +51,8 @@ a hotel booking practice app with a website, an admin area and a REST API
 - **UI tests for the home page** (2): B&B name, room cards with type, price and booking link,
   in Chromium.
 - **Fixtures**: a test asks for `adminToken` or `adminRequest` and gets a logged-in admin;
-  the token is logged out again after the test. `createRoom()` and `createBooking()` create test
+  the token is logged out again after the test. `adminPage` is a second browser window, logged in
+  as admin, next to the guest's `page`. `createRoom()` and `createBooking()` create test
   data, and everything a test creates is deleted after it, **even when the test fails**
   (rooms, bookings, and the admin messages a booking causes).
 - **Known issues as tests**: a bug found while exploring is pinned with `test.fail()`, so the run
@@ -72,6 +79,7 @@ npm run app:down                    # stop the app
 | `npm run test:api` | Run only the API tests |
 | `npm run test:bdd` | Generate and run only the BDD scenarios |
 | `npm run test:smoke` | Generate and run only the scenarios tagged `@smoke` |
+| `npm run test:e2e` | Run only the end-to-end flows |
 | `npm run test:public` | Run only the UI tests against the public demo |
 | `npm run test:ui` | Playwright UI mode: pick tests, watch them run, time-travel through each step |
 | `npm run report` | Open the last HTML report |
@@ -240,6 +248,55 @@ one Examples table of an Outline. Playwright filters by tag, e.g.
 Admin scenarios don't log in through the form each time: the browser gets the admin token from
 the API as a cookie (`logInAsAdmin` fixture). The login form itself has its own scenario.
 
+## End-to-end flows
+
+Plain Playwright tests in `tests/e2e/` that follow one piece of data across the API and the
+website, in both directions, each step named with `test.step` (the steps show in the report):
+
+| Flow | Created in | Checked in |
+| --- | --- | --- |
+| A guest books a room on the website | Browser (guest) | API (+ schema), admin room details (price = nights × room price), admin report calendar |
+| The admin changes, then deletes a booking | API, then browser (admin) | API after each change: new names and dates, then 404 |
+| A booked stay is shown to other guests | API | Public `/api/report/room/{id}` (dates only, "Unavailable"), the guest's calendar |
+| The admin reads a message | API | Admin inbox (browser), then the API reports it as read |
+
+The guest and the admin are two separate browser windows in one test: `page` is the guest,
+`adminPage` the admin (logged in with the API token as a cookie, like `logInAsAdmin`):
+
+```js
+test('a booking a guest makes on the website reaches the API and the admin pages', async ({
+  page, adminPage, createRoom, adminBookingClient, ...
+}) => {
+  const room = await createRoom({ roomPrice: 95 });
+  await test.step('guest books the room on the website', async () => { ... });
+  await test.step('the booking service stored it as entered', async () => { ... });
+  await test.step('admin finds it under the room, priced nights × room price', async () => { ... });
+  await test.step('admin finds it in the report calendar', async () => { ... });
+});
+```
+
+Not covered: the B&B's branding (name, address, logo). It is global data that every page shows,
+the website caches it for 60 seconds, and the API rejects its own default logo URL (finding 18),
+so a test could not reliably put it back.
+
+### Running in parallel and the race condition
+
+The room and booking services can answer a create request with a record another request created
+at the same moment (finding 3). Measured while building the end-to-end flows:
+
+- API tests next to the browser tests: a wrong answer in about one full run in four. The API
+  tests create about 100 records in quick succession. So the `bdd` and `e2e` projects depend on
+  the `api` project and start only once it is done (Playwright project dependencies).
+- Browser tests among themselves: they all start at the same moment once the API tests are done,
+  and two of them got a wrong room in one of five runs. The test data fixtures handle it: our
+  record was stored correctly, only the answer was wrong, so `createRoom()` finds its room by its
+  unique name, `createBooking()` its booking by room and guest name. The test goes on, and the
+  HTML report shows a "race condition (finding 3)" note.
+- Result: the full suite in about 25 seconds instead of 35, green 8 runs in a row.
+
+With dependencies, `npx playwright test --project=bdd` runs the API tests first; add
+`--no-deps` to skip them (the `test:bdd`, `test:smoke` and `test:e2e` scripts do).
+
 ## Findings
 
 Found while exploring the source, the API and the website (Dec 2026), numbered in the order
@@ -251,7 +308,7 @@ bug exists and turns red once it is fixed, so the marker can be removed.
 | --- | --- | --- | --- |
 | 1 | **High** | **SQL injection** in the public `GET /api/booking/summary?roomid=`: the id is glued into the SQL text, so `roomid=1 OR 1=1` returns the dates of every booking in every room. The admin booking list has the same flaw. | `bookings.spec.js` |
 | 2 | **High** | `GET /api/message/{id}` needs no token: contact-form messages (name, email, phone) are readable by anyone (GDPR) | `auth.spec.js` |
-| 3 | **High** | **Race condition**: two rooms (or bookings) created at the same moment can return the *other* record to one caller. The service inserts, then asks for "the last inserted id" on one connection shared by all requests. It showed up as tests getting the wrong room back and cleanup deleting the wrong room. | Not pinned: it happens at random (a `test.fail()` would be flaky). API tests run on one worker; to be measured with k6. |
+| 3 | **High** | **Race condition**: two rooms (or bookings) created at the same moment can return the *other* record to one caller. The service inserts, then asks for "the last inserted id" on one connection shared by all requests. It showed up as tests getting the wrong room back and cleanup deleting the wrong room. | Not pinned: it happens at random (a `test.fail()` would be flaky). API tests run alone on one worker; test data fixtures detect a wrong answer and note it (see [Running in parallel](#running-in-parallel-and-the-race-condition)); to be measured with k6. |
 | 4 | Medium | Deleting a room leaves its bookings behind (orphans in the booking service) | `bookings.spec.js` |
 | 5 | Medium | Bookings in the past are accepted | `booking-dates.spec.js` |
 | 6 | Medium | Bookings for a room that doesn't exist are accepted | `booking-dates.spec.js` |
@@ -266,16 +323,19 @@ bug exists and turns red once it is fixed, so the marker can be removed.
 | 15 | Medium | The home page shows only the first three rooms (`rooms.slice(0, 3)` in the website code) and there is no other room list: a room the B&B adds later is never offered to guests | `guest-books-a-room.feature` |
 | 16 | Low | Accessibility: form labels not linked to their inputs, so screen readers can't name the fields: "Check In" / "Check Out" on the home page, "Message" in the contact form (points to `message`, the field is `description`) | Noted; the page objects use position or test ids |
 | 17 | Low | The admin login page shows a "Logout" button although nobody is logged in | Noted |
+| 18 | Low | `PUT /api/branding` rejects the logo URL the service itself ships (`/images/rbp-logo.jpg`: "Url should be a correct url format"), so the default branding can't be saved back unchanged | Noted |
 
 Design notes (not bugs, but worth knowing): impossible stays (checkout not after check-in) give
 409 instead of 400; a booking without `depositpaid` is stored as `false`; `fieldErrors` don't
 say which field a message belongs to; a contact message's name only must not be blank (one
-letter is accepted); logging out of the admin area leads to the B&B home page.
+letter is accepted); logging out of the admin area leads to the B&B home page; the admin's
+booking list shows nights × room price, without the £40 of fees the guest pays; the website caches
+the branding for 60 seconds, so a change made through the API shows up after about a minute.
 
 ## Project layout
 
 ```
-playwright.config.js     runner settings: projects api, ui and bdd, base URL, reporters
+playwright.config.js     runner settings: projects api, ui, bdd and e2e (bdd and e2e after api), base URL, reporters
 jsconfig.json            type checking for plain JavaScript
 compose.yaml             local copy of the app: 7 services, only the website (port 3003) published
 src/config.js            base URL and the demo admin account
@@ -283,22 +343,23 @@ src/fixtures.js          test fixtures (logged-in admin, API clients, test data 
 src/api/auth-client.js   calls to /api/auth (login, validate, logout)
 src/api/room-client.js   calls to /api/room (list, get, create, update, delete)
 src/api/booking-client.js  calls to /api/booking (create, get, list, summary, update, delete)
+src/api/message-client.js  calls to /api/message (create, list, delete)
 src/data/rooms.js        room rules (types, price range) and the faker-based buildRoom()
 src/data/bookings.js     booking rules (name/phone lengths), date helpers, buildBooking()
 src/schemas.js           loads the JSON schemas into ajv, turns errors into readable lines
 src/matchers.js          the custom matcher toMatchSchema
 schemas/                 JSON schemas of the API responses
 src/data/messages.js     contact message rules (subject/message lengths) and buildMessage()
-src/pages/               page objects: home page, reservation page, contact form, admin pages
+src/pages/               page objects: home page, reservation page, contact form, calendar, admin pages
 features/                Gherkin feature files: booking, admin rooms, contact form
 features/steps/          step definitions per area and the BDD fixtures (page objects, admin login, scenario data)
 tests/api/               API tests (no browser)
+tests/e2e/               end-to-end flows across API and website
 tests/ui/                browser tests
 ```
 
 ## What this project will cover next
 
-- End-to-end flows that mix API and UI
 - Load tests with k6
 - GitHub Actions with an HTML test report
 

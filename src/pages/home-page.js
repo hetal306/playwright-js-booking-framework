@@ -1,4 +1,5 @@
 // @ts-check
+import { fillDateField } from './date-field.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 /** @typedef {import('../data/bookings.js').BookingDates} BookingDates */
@@ -21,24 +22,13 @@ export class HomePage {
   }
 
   /**
-   * Types the stay into the date pickers (they expect dd/MM/yyyy). The "Book now" links take the
-   * dates over at once, without "Check Availability".
+   * Types the stay into the date pickers. The "Book now" links take the dates over at once,
+   * without "Check Availability".
    * @param {BookingDates} stay
    */
   async chooseDates(stay) {
-    await this.#fillDate(this.checkinField, stay.checkin);
-    await this.#fillDate(this.checkoutField, stay.checkout);
-  }
-
-  /**
-   * @param {import('@playwright/test').Locator} field
-   * @param {string} isoDate yyyy-MM-dd
-   */
-  async #fillDate(field, isoDate) {
-    const [year, month, day] = isoDate.split('-');
-    await field.fill(`${day}/${month}/${year}`);
-    // Closes the calendar popup, which would otherwise cover the next field.
-    await field.press('Escape');
+    await fillDateField(this.checkinField, stay.checkin);
+    await fillDateField(this.checkoutField, stay.checkout);
   }
 
   /**
